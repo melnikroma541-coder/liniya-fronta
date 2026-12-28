@@ -7,7 +7,7 @@
 #include "MobaGame.generated.h"
 
 enum class EThing : uint8;
-constexpr float ForestOpens = 300, BossWakes = 480, TeamUp = 960;   // seconds of the match
+constexpr float ForestOpens = 300, BossWakes = 480, TeamUp = 1320;   // seconds of the match
 /** part of the experience each of N heroes nearby gets: alone is fastest, a pair is no punishment */
 inline float ShareXP(int32 N) { static const float S[] = {0, 1, .65f, .45f, .35f, .28f}; return S[FMath::Clamp(N, 0, 5)]; }
 UENUM() enum class EPhase : uint8 { Select, Play, Over };
@@ -71,7 +71,8 @@ public:
 	static FVector2D RuneAt(int32 I) { return FMobaMap::Snap(FMobaMap::Pit(I) * .52); }
 	void OnDeath(AMobaUnit* Dead, AMobaUnit* Killer);
 	void Say(const FString& S);                     // host: to everyone
-	void Hear(const FString& S) { Feed.Insert({S, Clock}, 0); if (Feed.Num() > 5) Feed.SetNum(5); }
+	FString Big; float BigT = 0;                    // large words in the middle of the screen; a message that starts with "!" goes there too
+	void Hear(const FString& Raw) { FString S = Raw; if (S.RemoveFromStart(TEXT("!"))) { Big = S; BigT = 3; Ui(TEXT("Horn"), .4f); } Feed.Insert({S, Clock}, 0); if (Feed.Num() > 5) Feed.SetNum(5); }
 	void Float(const FVector& P, const FString& S, FLinearColor C, float Size = 18) { Texts.Add({P, S, C, 0, Size}); }
 	void Ring(const FVector& P, float R, FLinearColor C, float Life = .45f, bool bFill = false);
 	void Shot(AMobaUnit* From, FVector P, AMobaUnit* At, float Dmg, FLinearColor C, float Speed);
@@ -129,6 +130,8 @@ private:
 public:
 	void Alarm(AMobaUnit* Building);
 private:
+	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;   // loaded before the match, so that nothing stutters in a fight
+	void Birds(float Dt); float BirdT = 6; bool bFirstBlood = false; int32 Streak[10] = {}, Multi[10] = {}; float MultiT[10] = {};
 	void AutoTest(float Dt); void KitTest(float Dt); int32 KitN = -1; float KitT = 99; uint8 KitGot = 0; TObjectPtr<AMobaUnit> KitU[3];
 	TMap<FString, int32> Snapped; float SnapT = 0; FString SnapName;
 	double StartReal = 0; float Limit = 0; int32 Minute = 0, ShotN = 0; float NextShot = 0;

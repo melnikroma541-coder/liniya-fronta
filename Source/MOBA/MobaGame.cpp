@@ -95,7 +95,7 @@ void AMobaGame::Watch()
 	{
 		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It) if (AMobaPlayer* PC = Cast<AMobaPlayer>(It->Get()); PC && !PC->IsLocalController())
 		{
-			TArray<FFxEvent> L; for (const FFxEvent& E : Outbox) if (E.A && FVector::Dist2D(E.A->GetActorLocation(), PC->Eye) < 4200) { L.Add(E); if (L.Num() == 14) { PC->C_Fx(L); L.Reset(); } } if (L.Num()) PC->C_Fx(L);
+			TArray<FFxEvent> L; for (const FFxEvent& E : Outbox) if (E.A && FVector::Dist2D(E.A->GetActorLocation(), PC->Eye) < 4200) { if (E.T == uint8(EFx::Exec)) { PC->C_Skill(E); continue; } L.Add(E); if (L.Num() == 14) { PC->C_Fx(L); L.Reset(); } } if (L.Num()) PC->C_Fx(L);
 		}
 		Outbox.Reset();
 	}
@@ -105,10 +105,13 @@ void AMobaGame::BeginPlay()
 	Super::BeginPlay(); GAreScreenMessagesEnabled = false; StartReal = FPlatformTime::Seconds() - GFrameCounter / 1e3;
 	bAuto = FParse::Param(FCommandLine::Get(), TEXT("MobaAuto")); FParse::Value(FCommandLine::Get(), TEXT("MobaLimit="), Limit);
 	Falloff = NewObject<USoundAttenuation>(this); FSoundAttenuationSettings& A = Falloff->Attenuation; A.bAttenuate = true; A.bSpatialize = true; A.AttenuationShape = EAttenuationShape::Sphere; A.AttenuationShapeExtents = FVector(800); A.FalloffDistance = 2400;
+	for (const TCHAR* N : {TEXT("Ward"), TEXT("Trap"), TEXT("Flower"), TEXT("Owl"), TEXT("Rune")}) Keep.Add(LoadObject<UObject>(nullptr, *FString::Printf(TEXT("/Game/Models/Static/SM_%s.SM_%s"), N, N)));
+	for (const TCHAR* N : {TEXT("M_Crack"), TEXT("M_Soft"), TEXT("M_Shot"), TEXT("M_Ring"), TEXT("M_Slash")}) Keep.Add(LoadObject<UObject>(nullptr, *FString::Printf(TEXT("/Game/Materials/%s.%s"), N, N)));
+	for (const TCHAR* N : {TEXT("Slam"), TEXT("Horn"), TEXT("MagicShot"), TEXT("MagicHit"), TEXT("Whirl"), TEXT("WarCry"), TEXT("Bash"), TEXT("Rain"), TEXT("SwingHeavy"), TEXT("LevelUp")}) Sound(N);
 	Ui(TEXT("Ambient"), .5f);
 	Fog.Init(0, FogN * FogN); FogPix.Init(0, FogN * FogN * 4); FogTex = UTexture2D::CreateTransient(FogN, FogN, PF_B8G8R8A8); FogTex->SRGB = false; FogTex->Filter = TF_Bilinear; FogTex->AddressX = FogTex->AddressY = TA_Clamp; FogTex->UpdateResource();
 	if (bAuto) { TArray<FVector2D> R; int32 Bad = 0; for (int32 i = 0; i < FMobaMap::CampNum() + 3; ++i) { const FVector2D To = i < FMobaMap::CampNum() ? FMobaMap::CampAt(i) : i == FMobaMap::CampNum() ? FMobaMap::Base(-1) : FMobaMap::Pit(i - FMobaMap::CampNum() - 1); if (!FMobaMap::Path(FMobaMap::Home(1), To, R) || !R.Num() || FVector2D::Distance(R.Last(), To) > 120) ++Bad; } UE_LOG(LogMoba, Display, TEXT("MOBA TICK paths from home to every camp, pit and enemy base: %d broken"), Bad); }
-	if (bAuto) { int32 S = 0; if (FParse::Value(FCommandLine::Get(), TEXT("MobaSeed="), S)) FMath::RandInit(S); if (HasAuthority() && !FParse::Param(FCommandLine::Get(), TEXT("MobaWait"))) StartMatch_(); }
+	if (bAuto) { int32 S = 0; if (FParse::Value(FCommandLine::Get(), TEXT("MobaSeed="), S)) { FMath::RandInit(S * 7919 + 13); for (int32 i = 0; i < 20; ++i) (void)FMath::Rand(); } if (HasAuthority() && !FParse::Param(FCommandLine::Get(), TEXT("MobaWait"))) StartMatch_(); }
 }
 AMobaUnit* AMobaGame::Spawn(EKind K, ETeam T, FVector P)
 {
@@ -177,6 +180,7 @@ void AMobaGame::StartMatch_()
 	auto Pick = [&](int32 T, int32 R) { TArray<EKind> L; for (int32 k = 0; k < HeroNum; ++k) if (RoleOf(EKind(k)) == R && !Used[T].Contains(EKind(k))) L.Add(EKind(k)); if (!L.Num()) for (int32 k = 0; k < HeroNum; ++k) if (!Used[T].Contains(EKind(k))) L.Add(EKind(k)); return L[FMath::RandRange(0, L.Num() - 1)]; };
 	for (APlayerState* P : PlayerArray) if (AMobaSeat* S = Cast<AMobaSeat>(P))
 	{
+		if (bAuto && Forced < 0) { S->Part = FMath::RandRange(0, 4); S->Hero = uint8(Pick(0, S->Part)); }   // bots alone: nobody has a favourite
 		if (Forced >= 0 && Forced < HeroNum) { S->Hero = Forced; S->Part = RoleOf(EKind(Forced)); } int32 T = S->Side & 1, N[2] = {0, 0}; for (int32 i = 0; i < 10; ++i) N[i / 5] += Seat[i] != nullptr; if (N[T] >= 5) T = 1 - T; if (N[T] >= 5) break;
 		int32 R = S->Part % 5; while (Seat[T * 5 + R]) R = (R + 1) % 5; EKind K = EKind(S->Hero % HeroNum); if (Used[T].Contains(K)) K = Pick(T, R); Used[T].Add(K); S->Side = T; S->Part = R; S->Hero = uint8(K); S->Slot = T * 5 + R; Seat[S->Slot] = S; Kinds[S->Slot] = K;
 	}
@@ -275,7 +279,7 @@ void AMobaGame::SpawnWave()
 void AMobaGame::Tick(float Dt)
 {
 	Super::Tick(Dt); Regrid(); for (float& N : NightT) N = FMath::Max(0.f, N - Dt);
-	Watch(); ShowTrophy(); if (Phase == EPhase::Play) TickSight(Dt);
+	Watch(); ShowTrophy(); BigT -= Dt; if (Phase == EPhase::Play) Birds(Dt); if (Phase == EPhase::Play) TickSight(Dt);
 	if (MapN < 4 && FApp::CanEverRender() && (MapT += Dt) > .8f) { MapT = 0; ++MapN; TakeMapShot(); }
 	for (int32 i = Texts.Num() - 1; i >= 0; --i) if ((Texts[i].T += Dt) > 1.1f) Texts.RemoveAt(i);
 	if (HasAuthority() && Phase == EPhase::Play)
@@ -311,6 +315,18 @@ void AMobaGame::Zap(const FVector& P, float W)
 {
 	if (!Near(P)) return; const FLinearColor C(.35f, .7f, 1); Effect(5, P + FVector(0, 0, 420), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("M_Soft"), C, FVector(.16f * W, .16f * W, 8.4f), .28f); Effect(5, P + FVector(0, 0, 420), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("M_Soft"), FLinearColor::White, FVector(.06f * W, .06f * W, 8.4f), .2f); Burst(P + FVector(0, 0, 40), C, 12, 380, 8, .4f); Sfx(TEXT("MagicHit"), P, .6f);
 }
+/** birds leave the trees when a hero runs past; a keen eye notices an ambush */
+void AMobaGame::Birds(float Dt)
+{
+	if (!FApp::CanEverRender() || (BirdT -= Dt) > 0) return; BirdT = .8f;
+	for (const AMobaUnit* H : Heroes)
+	{
+		if (!H || !H->Alive() || H->HideT > 0 || FMath::FRand() > .12f) continue; const FVector2D P = H->Spot() + FMath::RandPointInCircle(420); if (FMobaMap::Walk(P) || FMath::Abs(P.X) > FMobaMap::Half || FMath::Abs(P.Y) > FMobaMap::Half) continue;
+		const FVector At = FMobaMap::Ground(P, 330), Away = (At - H->GetActorLocation()).GetSafeNormal2D();
+		for (int32 i = 0; i < 6; ++i) if (AMobaFx* B = Effect(6, At + FMath::VRand() * 70, TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("M_Shot"), FLinearColor(.02f, .02f, .025f), FVector(.09f, .34f, .02f), 3.2f, Away.Rotation())) { B->Dir = (Away + FMath::VRand() * .45f + FVector(0, 0, .55f)).GetSafeNormal(); B->Speed = FMath::FRandRange(420.f, 640.f); B->Spin = FMath::FRand() * 6; }
+		Sfx(TEXT("Rain"), At, .18f, .3f); BirdT = 9; return;
+	}
+}
 /** one rune at a time, on either bank of the middle river, every two minutes */
 void AMobaGame::TickRunes()
 {
@@ -339,6 +355,16 @@ void AMobaGame::OnDeath(AMobaUnit* D, AMobaUnit* K)
 	}
 	if (D->IsHero())
 	{
+		// words for the big moments, and a price on the head of whoever is on a streak
+		const int32 Di = Heroes.IndexOfByKey(D), Ki = K && K->IsHero() ? Heroes.IndexOfByKey(K) : -1; const FString Dn = D->Who.IsEmpty() ? FString(F.Title) : D->Who, Kn = Ki >= 0 ? (K->Who.IsEmpty() ? FString(Def(K->Kind).Title) : K->Who) : FString();
+		if (Ki >= 0 && Di >= 0 && K->Team != D->Team)
+		{
+			if (Clock - MultiT[Ki] > 10) Multi[Ki] = 0; MultiT[Ki] = Clock; ++Multi[Ki]; ++Streak[Ki];
+			if (!bFirstBlood) { bFirstBlood = true; Say(FString::Printf(TEXT("!Первая кровь: %s"), *Kn)); this->Pay(K, 100, At); }
+			else if (Multi[Ki] == 2) Say(FString::Printf(TEXT("!Двойное убийство: %s"), *Kn)); else if (Multi[Ki] == 3) Say(FString::Printf(TEXT("!Тройное убийство: %s"), *Kn)); else if (Multi[Ki] > 3) Say(FString::Printf(TEXT("!%s неудержим"), *Kn));
+			else if (Streak[Di] >= 3) Say(FString::Printf(TEXT("!%s прерывает серию: %s"), *Kn, *Dn)); if (Streak[Di] >= 3) this->Pay(K, Streak[Di] >= 5 ? 200 : 100, At);
+		}
+		if (Di >= 0) Streak[Di] = 0;
 		++D->Deaths; D->RespawnT = 6 + D->Level * 2.2f; if (Win >= 0) ++Score[Win];
 		AMobaUnit* By = K && K->IsHero() ? K : Close.Num() ? Close[0] : nullptr; if (By) { ++By->Kills; Pay(By, 180 + D->Level * 20); } for (AMobaUnit* H : Close) if (H != By) Pay(H, 70 + D->Level * 5);
 		auto Name = [](const AMobaUnit* U) { const TCHAR* T = Def(U->Kind).Title; return U->Who.IsEmpty() ? FString::Printf(TEXT("%s %s"), T, U->Team == ETeam::Blue ? TEXT("Заставы") : TEXT("Корня")) : FString::Printf(TEXT("%s (%s)"), *U->Who, T); };
@@ -355,7 +381,7 @@ void AMobaGame::OnDeath(AMobaUnit* D, AMobaUnit* K)
 /** what a death looks and sounds like, on whichever machine */
 void AMobaGame::ShowDeath(AMobaUnit* D)
 {
-	const FVector At = D->GetActorLocation(); if (D->IsHero()) { Sfx(TEXT("Death"), At); Shake(At, .35f); } else if (!D->IsBuilding()) { if (Near(At)) Sfx(TEXT("CreepDeath"), At, .5f, D->IsMonster() ? .02f : .08f); }
+	const FVector At = D->GetActorLocation(); if (D->IsHero()) { Sfx(TEXT("Death"), At); Shake(At, .35f); } else if (!D->IsBuilding()) { if (Near(At)) { Sfx(TEXT("CreepDeath"), At, .5f, D->IsMonster() ? .02f : .08f); if (FMath::FRand() < .5f) Effect(3, FMobaMap::Ground(FVector2D(At), 3), TEXT("/Engine/BasicShapes/Plane.Plane"), TEXT("M_Crack"), FLinearColor(.02f, .015f, .01f), FVector(FMath::FRandRange(1.f, 1.9f), FMath::FRandRange(1.f, 1.9f), 1), 22, FRotator(0, FMath::FRand() * 360, 0)); } }   // the ground remembers the fight for a while
 	else { Sfx(TEXT("TowerFall"), At, 1.3f); Shake(At, .9f); Ring(At, 500, FLinearColor(1, .6f, .2f), 1, true); Burst(At + FVector(0, 0, 200), FLinearColor(.45f, .38f, .32f), 60, 750, 42, 1.4f, 1.1f); Burst(At + FVector(0, 0, 420), D->Team == ETeam::Blue ? FLinearColor(.1f, .8f, 1) : FLinearColor(1, .3f, .08f), 24, 620, 20, 1.1f); }
 }
 void AMobaGame::Ring(const FVector& P, float R, FLinearColor C, float Life, bool bFill)
@@ -439,6 +465,10 @@ void AMobaFx::Tick(float Dt)
 {
 	Super::Tick(Dt); Age += Dt;
 	if (Age > Life) { Destroy(); return; }
+	if (Mode == 6)   // a bird: flaps, climbs away and thins out
+	{
+		SetActorLocation(GetActorLocation() + Dir * Speed * Dt); SetActorRotation(FRotator(0, Dir.Rotation().Yaw, FMath::Sin((Age + Spin) * 26) * 48)); SetActorScale3D(Base * FMath::Clamp((Life - Age) * 1.5f, .05f, 1.f)); return;
+	}
 	if (Mode >= 3)
 	{
 		const float K = Age / Life;

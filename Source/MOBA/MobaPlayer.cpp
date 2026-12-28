@@ -85,11 +85,12 @@ void AMobaPlayer::S_Sell_Implementation(uint8 Slot) { if (AMobaUnit* H = Mine())
 void AMobaPlayer::S_Swap_Implementation(uint8 A, uint8 B) { if (AMobaUnit* H = Mine()) H->Swap(A, B); }
 void AMobaPlayer::S_Bots_Implementation(uint8 L) { AMobaGame* G = GameOf(this); if (const AMobaSeat* S = Seat(); S && S->bHost && G) G->BotLevel = L % 3; }
 void AMobaPlayer::S_Learn_Implementation(uint8 S) { if (AMobaUnit* H = Mine()) if (!H->Learn(S)) C_Note(7, FVector::ZeroVector, 0); }
-void AMobaPlayer::S_Seat_Implementation(uint8 Hero, uint8 Side, uint8 Part, bool bPicked) { AMobaGame* G = GameOf(this); if (AMobaSeat* S = Seat(); S && G && G->Phase == EPhase::Select) { S->Hero = Hero % HeroNum; S->Side = Side & 1; S->Part = Part % 5; S->bRolePicked = bPicked; } }
+void AMobaPlayer::S_Seat_Implementation(uint8 Hero, uint8 Side, uint8 Part, bool bPicked) { AMobaGame* G = GameOf(this); if (AMobaSeat* S = Seat(); S && G && G->Phase == EPhase::Select) { S->Hero = Hero % HeroNum; S->Side = Side & 1; S->Part = Part % 5; S->bRolePicked = bPicked; S->ForceNetUpdate(); } }
 void AMobaPlayer::S_Start_Implementation() { AMobaGame* G = GameOf(this); if (const AMobaSeat* S = Seat(); S && S->bHost && G) G->StartMatch_(); }
 void AMobaPlayer::S_Eye_Implementation(FVector_NetQuantize P) { Eye = P; }
 void AMobaPlayer::C_Say_Implementation(const FString& S) { if (AMobaGame* G = GameOf(this)) G->Hear(S); }
 void AMobaPlayer::C_Note_Implementation(uint8 T, FVector_NetQuantize P, int32 N) { if (AMobaGame* G = GameOf(this)) { if (T == 6) G->Ui(TEXT("Buy"), .6f); else if (T == 7) G->Ui(TEXT("Error"), .5f); else G->Note(T, P, N); } }
+void AMobaPlayer::C_Skill_Implementation(const FFxEvent& E) { ++FxN; if (IsValid(E.A)) E.A->Replay(E); }
 void AMobaPlayer::C_Fx_Implementation(const TArray<FFxEvent>& L) { FxN += L.Num(); for (const FFxEvent& E : L) if (IsValid(E.A)) E.A->Replay(E); }
 void AMobaPlayer::SaveSettings() const
 {
@@ -101,7 +102,8 @@ void AMobaPlayer::SaveSettings() const
 void AMobaPlayer::LoadSettings()
 {
 	for (int32 t = 0; t < 3; ++t) Defaults(t);
-	GConfig->GetString(TEXT("Moba"), TEXT("Address"), Address, GGameUserSettingsIni); if (bNetTest || bInputTest) return;   // tests play with the standard keys
+	GConfig->GetString(TEXT("Moba"), TEXT("Address"), Address, GGameUserSettingsIni); if (bNetTest) Opt[Edge] = 0;   // no hand on that mouse: the camera must not drift away
+	if (bNetTest || bInputTest) return;   // tests play with the standard keys
 	bool bFast = false; if (GConfig->GetBool(TEXT("Moba"), TEXT("Fast"), bFast, GGameUserSettingsIni) && bFast) { Opt[Quality] = 0; Opt[Scale] = ScaleOf[0]; }   // the switch older versions had
 	for (int32 i = 0; i < OptNum; ++i) if (int32 V; GConfig->GetInt(TEXT("Moba"), Opts[i].Id, V, GGameUserSettingsIni)) Opt[i] = FMath::Clamp(V, 0, Opts[i].Max);
 	for (int32 i = 0; i < ActNum; ++i) if (FString S; GConfig->GetString(TEXT("MobaKeys"), Act(i).Id, S, GGameUserSettingsIni)) if (const FKey L(*S); L.IsValid()) Keys[i] = L;
@@ -251,10 +253,10 @@ void AMobaPlayer::NetTest(float Dt)
 	switch (TestN)
 	{
 		case 0: if (Seat() && TestT > 1) { S_Seat(1, 1, 0, true); ++TestN; TestT = 0; } break;
-		case 1: if (TestT > 2) { Say(TEXT("seat reached the host and came back"), Seat()->Side == 1 && Seat()->Hero == 1 && Page == Lobby); Shot(TEXT("net_lobby.png")); } break;
+		case 1: if ((TestT > 1 && Seat()->Side == 1) || TestT > 8) { UE_LOG(LogTemp, Display, TEXT("NET guest seat: side %d hero %d role %d page %d"), Seat()->Side, Seat()->Hero, Seat()->Part, Page); Say(TEXT("seat reached the host and came back"), Seat()->Side == 1 && Seat()->Hero == 1 && Page == Lobby); Shot(TEXT("net_lobby.png")); } break;
 		case 2: if (H && G->Clock > 4) { Say(TEXT("got a red hunter"), H->Team == ETeam::Red && H->Kind == EKind::Hunter && !H->bBot && G->MyTeam() == ETeam::Red && G->Units.Num() >= 30); TestP = H->GetActorLocation(); S_Move(FMobaMap::Ground(H->Spot() + FVector2D(-500, 500))); } break;
 		case 3: if (TestT > 3) { Say(TEXT("own order moves the hero"), FVector::Dist2D(TestP, H->GetActorLocation()) > 400); TestV = H->Mana; Eye = H->GetActorLocation(); S_Learn(0); S_Learn(1); S_Cast(0, H->GetActorLocation() + FVector(-400, 0, 0)); S_Buy(87); } break;
-		case 4: if (TestT > 1) { UE_LOG(LogTemp, Display, TEXT("NET guest: cool %.1f mana %.0f to %.0f boots %d gold %.0f"), H->Cool[0], TestV, H->Mana, H->Find(7) >= 0, H->Gold); Say(TEXT("learns one skill, casts, effects arrive"), H->Rank(0) == 1 && H->Rank(1) == 0 && H->Points == 0 && H->Cool[0] > 0 && H->Mana < TestV && FxN > 0); } break;
+		case 4: if ((TestT > 1 && H->Cool[0] > 0 && FxN > 0) || TestT > 5) { UE_LOG(LogTemp, Display, TEXT("NET guest: cool %.1f mana %.0f to %.0f boots %d gold %.0f"), H->Cool[0], TestV, H->Mana, H->Find(7) >= 0, H->Gold); UE_LOG(LogTemp, Display, TEXT("NET guest: rank %d %d points %d effects %d after %.1f s"), H->Rank(0), H->Rank(1), H->Points, FxN, TestT); Say(TEXT("learns one skill, casts, effects arrive"), H->Rank(0) == 1 && H->Rank(1) == 0 && H->Points == 0 && H->Cool[0] > 0 && H->Mana < TestV && FxN > 0); } break;
 		case 5: if (G->Clock > 20) { int32 C = 0; for (const AMobaUnit* U : G->Units) C += U && U->IsCreep(); { int32 Bad = 0; for (const AMobaUnit* U : G->Units) if (U && !U->Wears()) ++Bad; UE_LOG(LogTemp, Display, TEXT("NET guest: everyone wears their own skin %s"), Bad ? TEXT("FAIL") : TEXT("OK")); } Say(TEXT("creeps are here and the fog hides the enemy"), C > 20 && !G->Sees(ETeam::Red, G->Heroes[0]) && G->Heroes[0]->IsHidden()); Shot(TEXT("net_play.png")); } break;
 		case 6: if (G->Phase == EPhase::Over) { Say(TEXT("sees the end"), G->Winner == ETeam::Blue); } break;
 		case 7: if (TestT > 1) { Shot(TEXT("net_over.png")); bAgain = true; ++TestN; } break;
@@ -549,6 +551,7 @@ void AMobaHUD::DrawHUD()
 	}
 	Pic(TEXT("Stat"), SW - 262, 10, 250, 104); { const TCHAR* N[] = {TEXT("Убийства / смерти"), TEXT("Добито крипов"), TEXT("Денаи")}; const FString V[] = {FString::Printf(TEXT("%d / %d"), H->Kills, H->Deaths), FString::FromInt(H->LastHits), FString::FromInt(H->Denies)}; for (int32 i = 0; i < 3; ++i) { Text(N[i], SW - 240, 27 + i * 23, 15, FLinearColor(.8f, .78f, .72f), 0, false); Text(V[i], SW - 50, 26 + i * 23, 16, Gold, 1); } }
 	for (int32 i = 0; i < G->Feed.Num(); ++i) if (G->Clock - G->Feed[i].Value < 7) Text(G->Feed[i].Key, 24, 24 + i * 28, 19, FLinearColor(1, .95f, .85f));
+	if (G->BigT > 0 && G->Phase == EPhase::Play) Text(G->Big, C, 168, 46 + 14 * FMath::Max(0.f, G->BigT - 2.75f) * 4, FLinearColor(1, .8f, .3f, FMath::Min(1.f, G->BigT)), 1);
 	if (!H->Alive() && G->Phase == EPhase::Play) Text(FString::Printf(TEXT("Возрождение через %d"), FMath::CeilToInt(H->RespawnT)), C, 420, 40, FLinearColor::White, 1);
 	AMobaPlayer* PC = Cast<AMobaPlayer>(PlayerOwner); if (!PC) return;
 	if (PC->bShop && G->Phase == EPhase::Play && !PC->bMenu) Store(G, H, PC);

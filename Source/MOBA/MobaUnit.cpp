@@ -22,7 +22,7 @@ const FUnitDef& Def(EKind K)
 		{TEXT("Громница"),   TEXT("Gromnitsa"),    520, 55, 46, 3.0f, 1.45f, 500, 345, 42, 206, 0, 180, 13 / 30.f, 3.17f, true},
 		{TEXT("Ловчий"),     TEXT("Lovchiy"),      680, 78, 52, 4.0f, 1.30f, 110, 365, 44, 208, 0, 180, 10 / 30.f, 3.5f, false},
 		{TEXT("Лекарь"),     TEXT("Lekar"),        600, 66, 42, 3.0f, 1.40f, 400, 350, 46, 192, 0, 180, 13 / 30.f, 2.5f, true},
-		{TEXT("Рубака"),     TEXT("Rubaka"),       700, 78, 54, 4.4f, 1.15f, 110, 370, 42, 210, 0, 180, 10 / 30.f, 3.5f, false},
+		{TEXT("Рубака"),     TEXT("Rubaka"),       740, 82, 56, 4.4f, 1.15f, 110, 370, 42, 210, 0, 180, 10 / 30.f, 3.5f, false},
 		{TEXT("Топь"),       TEXT("Top"),          540, 58, 45, 3.2f, 1.40f, 470, 345, 46, 212, 0, 180, 13 / 30.f, 2.5f, true},
 		{TEXT("Валун"),      TEXT("Valun"),        940, 108, 60, 4.2f, 1.35f, 105, 360, 60, 235, 0, 180, 15 / 30.f, 1.82f, false},
 		{TEXT("Ночница"),    TEXT("Nochnitsa"),    580, 64, 47, 3.5f, 1.35f, 430, 360, 42, 208, 0, 180, 10 / 30.f, 3.5f, true},
@@ -35,8 +35,8 @@ const FUnitDef& Def(EKind K)
 		{TEXT("Древень"),    TEXT("Sprout"),       360, 0, 22, 0, 1.20f, 40, 300, 38, 135, 34, 48, 11 / 30.f, 2.2f, false},
 		{TEXT("Голем"),      TEXT("Golem"),       1050, 0, 46, 0, 1.70f, 60, 270, 62, 235, 95, 130, 20 / 30.f, 1.4f, false},
 		{TEXT("Каменный страж"), TEXT("Boss"),    3800, 0, 95, 0, 1.90f, 90, 300, 115, 430, 150, 500, 20 / 30.f, 2.4f, false},
-		{TEXT("Башня"),      TEXT("SM_Tower"),    5800, 0, 120, 0, 1.10f, 560, 0, 185, 600, 0, 120, 0, 1, true},
-		{TEXT("Трон"),       TEXT("SM_Throne"),   8500, 0, 0, 0, 1.00f, 0, 0, 300, 450, 0, 0, 0, 1, false}};
+		{TEXT("Башня"),      TEXT("SM_Tower"),    7200, 0, 130, 0, 1.10f, 560, 0, 185, 600, 0, 120, 0, 1, true},
+		{TEXT("Трон"),       TEXT("SM_Throne"),   11000, 0, 0, 0, 1.00f, 0, 0, 300, 450, 0, 0, 0, 1, false}};
 	return D[int32(K)];
 }
 const FAbilityDef& Ability(EKind Hero, int32 S)
@@ -315,7 +315,7 @@ void AMobaUnit::Execute(int32 S, int32 Hit)
 				FTimerHandle H; TWeakObjectPtr<AMobaUnit> Me = this; const FVector Q = Aim; const float R = A.Radius;
 				GetWorldTimerManager().SetTimer(H, [Me, Q, R, P, G] { if (Me.IsValid() && Me->Game()) { AMobaGame* GM = Me->Game(); GM->Sfx(TEXT("Rain"), Q, .6f);
 					for (int32 k = 0; k < 9; ++k) { const FVector2D O = FMath::RandPointInCircle(R); if (AMobaFx* X = GM->Effect(4, Q + FVector(O.X - 120, O.Y, 700 + FMath::FRand() * 260), TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("M_Shot"), FLinearColor(.5f, .45f, .25f), FVector(.75f, .035f, .035f), 1.1f, FRotator(-80, 0, 0))) { X->Dir = FVector(.17f, 0, -1).GetSafeNormal(); X->Speed = 2300; } }
-					Me->Area(Q, R, 26 * P, 0, .8f); Me->Game()->Ring(Q, R, G, .45f, true); } }, .25f + i * .4f, false);
+					Me->Area(Q, R, 24 * P, 0, .8f); Me->Game()->Ring(Q, R, G, .45f, true); } }, .25f + i * .4f, false);
 			}
 			break;
 		case 2: Empowered = M ? 3 : 1; break;
@@ -356,7 +356,7 @@ void AMobaUnit::TakeHit(float X, AMobaUnit* F, bool bAttack)
 	if (bAttack && F && F->IsHero() && !IsBuilding())
 	{
 		if (const float K = F->St.Steal + (F->RageT > 0 ? .2f : 0); K > 0 && F->Alive()) F->HP = FMath::Min(F->MaxHP, F->HP + X * K);
-		if (F->BleedHits > 0 && F->Kind == EKind::Rubaka) { --F->BleedHits; static const float Pw[] = {1, 1, 1.4f, 1.85f, 2.35f}; BleedDps = (BleedT > 0 ? BleedDps : 0) + 25 * Pw[FMath::Clamp(F->Rank(1), 0, 4)] * (1 + F->Level * .015f) / 4; BleedT = 4; Bleeder = F; }
+		if (F->BleedHits > 0 && F->Kind == EKind::Rubaka) { --F->BleedHits; static const float Pw[] = {1, 1, 1.4f, 1.85f, 2.35f}; BleedDps = (BleedT > 0 ? BleedDps : 0) + 30 * Pw[FMath::Clamp(F->Rank(1), 0, 4)] * (1 + F->Level * .015f) / 4; BleedT = 4; Bleeder = F; }
 		if (IsHero() || IsCreep()) if (F->Find(12) >= 0 && F->BagCool[F->Find(12)] <= 0 && FMath::FRand() < .2f) { F->BagCool[F->Find(12)] = 4; Stun(.8f); }
 	}
 	if (Shield > 0) { const float Q = FMath::Min(Shield, X); Shield -= Q; X -= Q; if (Shield <= 0) { ShieldT = 0; if (bBarkBurst) { bBarkBurst = false; Game()->Around(GetActorLocation(), 300, [&](AMobaUnit* U) { if (U->Team != Team) U->Slow(1.5f); }); Game()->Ring(GetActorLocation(), 300, FLinearColor(.4f, .9f, .3f), .5f); } } if (X <= 0) return; }

@@ -49,6 +49,7 @@ public:
 	UFUNCTION(Client, Reliable) void C_Say(const FString& S);
 	UFUNCTION(Client, Unreliable) void C_Note(uint8 T, FVector_NetQuantize P, int32 N);
 	UFUNCTION(Client, Unreliable) void C_Fx(const TArray<FFxEvent>& L);
+	UFUNCTION(Client, Reliable) void C_Skill(const FFxEvent& E);   // skills must be seen even on a bad line
 	FVector Eye = FVector::ZeroVector;            // host: what this person looks at
 	enum EPage { Main, Lobby, Join, Settings, Help };
 	int32 Page = Main; bool bMenu = false, bScore = false, bJoining = false; FString Address; TArray<FString> MyAddresses; static FString Notice;
