@@ -12,3 +12,5 @@
 __pycache__/
 /Art/Source/_prev/
 /Art/Renders/
+# исходники лепки, 230 МБ, игре не нужны
+/Art/Sculpt/*.blend

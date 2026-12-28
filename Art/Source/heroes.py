@@ -259,7 +259,7 @@ def rubaka():
         O = frame(el, h); m.add(plate([(-.03, .05), (.03, .05), (.036, .2), (-.036, .2)], .02, .3), BLU*1.35, bevel=.006, xf=O@R('Z', 180 if s < 0 else 0)@T(0, -.07, 0), edge=.4, **MT); cuff(m, el, h, .82, .2, .06, CLOTHW, kind='cloth')
         m.b = 'hand_'+q; fist(m, h, CLOTHW*.95, .8, d, skin=sk); m.b = 'weapon' if s < 0 else 'hand_l'; W = h+d*.05; X = frame(W, W+V((s*.18, -.72, .62)))@R('Z', 90 if s > 0 else 90)
         if s < 0: m.j['weapon'] = W
-        sabre(m, X, 'Weapon' if s < 0 else 'Body', IND*1.3, COP)
+        sabre(m, X, 'Weapon' if s < 0 else 'Left', IND*1.3, COP)
     m.b = 'spine_02'; studs(m, [(.33+.03*i, -.105, 1.53-.05*i) for i in range(3)], .012, COP*1.4)
     for s in (-1, 1): m.b = 'lowerarm_'+LR(s); buckle(m, T(s*.44, -.14, 1.13)@R('X', 40), COP, .32)
     m.b = 'calf_l'; [strap(m, (s*.215-.1, -.03, z), (s*.215+.1, -.03, z), RED*1.7, .013) for s in (1,) for z in (.2, .3)]; m.b = 'calf_r'; [strap(m, (-.215-.1, -.03, z), (-.215+.1, -.03, z), RED*1.7, .013) for z in (.2, .3)]

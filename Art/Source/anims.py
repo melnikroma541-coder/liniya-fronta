@@ -1,5 +1,5 @@
 from rig import *
-import chars, heroes
+import chars, heroes, sculpt
 
 def dl(a, b): return {**a, **b}
 def breathe(amp=1, hands=(), extra=None):
@@ -241,4 +241,5 @@ def monster_sprout(o):
     r.action('Attack', 24, [(0, B), (7, {'spine_01': (-10, 0, 14), 'spine_02': (-10, 0, 20), 'head': (6, 0, -24), 'upperarm_r': (-120, 20, 0), 'upperarm_l': (20, 0, 0), 'pelvis.p': (0, .05, 0)}), (11, {'spine_01': (16, 0, -16), 'spine_02': (16, 0, -24), 'head': (-12, 0, 30), 'upperarm_r': (-46, -10, 0), 'upperarm_l': (30, 0, 0), 'pelvis.p': (0, -.1, -.02), 'foot_l.p': (0, -.1, 0)}), (24, B)], hit=11)
     lie = {'spin': (-88, 0, 12), 'spin.p': (0, .1, -.10), 'upperarm_l': (0, -40, 0), 'upperarm_r': (0, 40, 0)}; r.action('Death', 28, [(0, B), (5, {'spine_02': (22, 0, 0), 'head': (16, 0, 0)}), (14, lie), (17, dl(lie, {'spin': (-78, 0, 12)})), (21, lie), (28, lie)]); return r
 
-BUILD = {'Golem': (chars.golem, monster_golem), 'Boss': (lambda: chars.golem(True), monster_golem), 'Sprout': (chars.sprout, monster_sprout), **{'Creep_'+k: (lambda k=k: chars.creep(k), lambda o, k=k: creep(k, o)) for k in chars.KINDS}, 'Captain': (chars.captain, captain), 'Hunter': (chars.hunter, hunter), 'Gromnitsa': (chars.gromnitsa, gromnitsa), 'Valun': (heroes.valun, valun), **{k: (heroes.NEW[k], lambda o, a=a: hero(o, *a)) for k, a in SEQ.items()}}
+sc = lambda n, old, *a: lambda: sculpt.person(n, old, *a)   # sculpted from a picture; the old model gives pose and weapon
+BUILD = {'Golem': (sc('Golem', chars.golem), monster_golem), 'Boss': (sc('Boss', lambda: chars.golem(True)), monster_golem), 'Sprout': (sc('Sprout', chars.sprout), monster_sprout), **{'Creep_'+k: (sc('Creep_'+k, lambda k=k: chars.creep(k), 'Creep'), lambda o, k=k: creep(k, o)) for k in chars.KINDS}, 'Captain': (sc('Captain', chars.captain), captain), 'Hunter': (sc('Hunter', chars.hunter), hunter), 'Gromnitsa': (sculpt.gromnitsa, gromnitsa), 'Valun': (sc('Valun', heroes.valun), valun), **{k: (sc(k, heroes.NEW[k]), lambda o, a=a: hero(o, *a)) for k, a in SEQ.items()}}

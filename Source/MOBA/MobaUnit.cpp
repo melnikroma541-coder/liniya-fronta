@@ -159,9 +159,11 @@ void AMobaUnit::Replay(const FFxEvent& E)
 		case EFx::Land: Empowered = E.P; LandAttack(E.B); break;
 		case EFx::Exec: CastDir = E.D; Aim = E.V; Execute(E.P >> 4, E.P & 15); break;
 		case EFx::Swing: Game()->Sfx(TEXT("Swing"), GetActorLocation(), .7f); break;
-		case EFx::Start: { static const TCHAR* Start[2][4] = {{TEXT("Swing"), TEXT("SwingHeavy"), nullptr, nullptr}, {nullptr, nullptr, TEXT("Roll"), nullptr}}; if (Kind <= EKind::Hunter) if (const TCHAR* N = Start[int32(Kind)][E.P & 3]) Game()->Sfx(N, GetActorLocation()); break; }
+		case EFx::Start: { static const TCHAR* Start[2][4] = {{TEXT("Swing"), TEXT("SwingHeavy"), nullptr, nullptr}, {nullptr, nullptr, TEXT("Hunter_2"), nullptr}}; if (Kind <= EKind::Hunter) if (const TCHAR* N = Start[int32(Kind)][E.P & 3]) Game()->Sfx(N, GetActorLocation()); break; }
 		case EFx::Death: Game()->ShowDeath(this); break;
 		case EFx::Zap: Game()->Zap(GetActorLocation()); break;
+		case EFx::Snap: Game()->Sfx(TEXT("Lovchiy_1b"), GetActorLocation()); break;
+		case EFx::Bloom: Game()->Sfx(TEXT("Travnitsa_2b"), GetActorLocation()); break;
 		case EFx::Heal: Game()->Burst(GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 9, 170, 10, .8f, 1.6f); break;
 		case EFx::Stun: Game()->Sfx(TEXT("Stun"), GetActorLocation(), .5f); break;
 		default: break;
@@ -296,30 +298,30 @@ void AMobaUnit::Execute(int32 S, int32 Hit)
 	if (this == W->Me()) W->Snap(FString::Printf(TEXT("%s_%d"), Def(Kind).Asset, S), Kind == EKind::Hunter && S == 1 ? .6f : .1f);
 	if (Kind == EKind::Captain) switch (S)
 	{
-		case 0: W->Sfx(TEXT("Bash"), L); W->Shake(L, .35f); W->Burst(L + F * 110 + FVector(0, 0, 90), C, 18, 420, 11, .45f); Area(L + F * 110, A.Radius, 85 * P, 1.2f); W->Ring(L + F * 110, A.Radius, C);
+		case 0: W->Sfx(TEXT("Captain_0"), L); W->Shake(L, .35f); W->Burst(L + F * 110 + FVector(0, 0, 90), C, 18, 420, 11, .45f); W->Push(TEXT("Shield"), L + F * 70 + FVector(0, 0, 30), F, M ? 420.f : 190.f, 1.5f, M ? .7f : .5f); Area(L + F * 110, A.Radius, 85 * P, 1.2f); W->Ring(L + F * 110, A.Radius, C);
 			if (M) { Area(L + F * 380, A.Radius, 60 * P, .8f); W->Ring(L + F * 380, A.Radius, C, .55f, true); W->Burst(L + F * 380, FLinearColor(.4f, .26f, .14f), 22, 480, 15, .6f); } break;
-		case 1: W->Sfx(TEXT("Slam"), L, 1.2f); W->Shake(L, .75f); W->Burst(L + F * 90, FLinearColor(.4f, .26f, .14f), 34, 560, 20, .8f, 1.2f); W->Effect(3, L + F * 90 + FVector(0, 0, 4), TEXT("/Engine/BasicShapes/Plane.Plane"), TEXT("M_Crack"), C, FVector(A.Radius / 46, A.Radius / 46, 1), 1.9f, FRotator(0, FMath::FRand() * 360, 0)); Area(L + F * 60, A.Radius, 105 * P, 0, 2); W->Ring(L + F * 60, A.Radius, C, .6f, true);
-			if (M) { FTimerHandle H; TWeakObjectPtr<AMobaUnit> Me = this; const FVector Q = L + F * 60; const float R = A.Radius * 1.2f; GetWorldTimerManager().SetTimer(H, [Me, Q, R, P, C] { if (!Me.IsValid() || !Me->Game()) return; AMobaGame* G2 = Me->Game(); G2->Sfx(TEXT("Slam"), Q, .8f); G2->Shake(Q, .5f); G2->Ring(Q, R, C, .6f, true); G2->Burst(Q, FLinearColor(.4f, .26f, .14f), 26, 620, 17, .8f, 1.3f); Me->Area(Q, R, 60 * P, 0, 1.5f); }, .7f, false); } break;
-		case 2: GuardT = 5; GuardK = .5f; W->Sfx(TEXT("WarCry"), L); W->Shake(L, .25f); if (AMobaFx* B = W->Effect(3, L + FVector(0, 0, 105), TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("M_Soft"), C, FVector(2.5f), 5)) B->From = this; W->Ring(L, A.Radius, C, .7f); for (AMobaUnit* U : W->Units) if (U && U->Alive() && U->Team == Team && !U->IsBuilding() && FVector::Dist2D(L, U->GetActorLocation()) < A.Radius) { U->FuryT = 4 + Rank(S); if (M) { if (HasAuthority()) U->HP = FMath::Min(U->MaxHP, U->HP + U->MaxHP * .16f); W->Burst(U->GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 6, 160, 9, .7f, 1.5f); } } GuardT = 4 + Rank(S); break;
-		case 3: W->Sfx(TEXT("Whirl"), L); W->Shake(L, .2f); W->Slash(this, A.Radius, C, .8f, 1500, .3f); W->Burst(L, FLinearColor(.4f, .26f, .14f), 10, 420, 11, .45f, .4f); Area(L, A.Radius, 62 * P); W->Ring(L, A.Radius, C, .3f);
+		case 1: W->Sfx(TEXT("Captain_1"), L); W->Shake(L, .75f); W->Burst(L + F * 90, FLinearColor(.4f, .26f, .14f), 34, 560, 20, .8f, 1.2f); W->Effect(3, L + F * 90 + FVector(0, 0, 4), TEXT("/Engine/BasicShapes/Plane.Plane"), TEXT("M_Crack"), C, FVector(A.Radius / 46, A.Radius / 46, 1), 1.9f, FRotator(0, FMath::FRand() * 360, 0)); W->Crown(TEXT("Spikes"), L + F * 60, A.Radius * .75f, 9, .95f, 1.5f); Area(L + F * 60, A.Radius, 105 * P, 0, 2); W->Ring(L + F * 60, A.Radius, C, .6f, true);
+			if (M) { FTimerHandle H; TWeakObjectPtr<AMobaUnit> Me = this; const FVector Q = L + F * 60; const float R = A.Radius * 1.2f; GetWorldTimerManager().SetTimer(H, [Me, Q, R, P, C] { if (!Me.IsValid() || !Me->Game()) return; AMobaGame* G2 = Me->Game(); G2->Sfx(TEXT("Captain_1"), Q, .7f); G2->Shake(Q, .5f); G2->Ring(Q, R, C, .6f, true); G2->Crown(TEXT("Spikes"), Q, R * .9f, 12, 1.25f, 1.3f); G2->Burst(Q, FLinearColor(.4f, .26f, .14f), 26, 620, 17, .8f, 1.3f); Me->Area(Q, R, 60 * P, 0, 1.5f); }, .7f, false); } break;
+		case 2: GuardT = 5; GuardK = .5f; W->Sfx(TEXT("Captain_2"), L); W->Shake(L, .25f); W->Model(TEXT("Banner"), 7, FMobaMap::Ground(FVector2D(L - F * 90)), 1.5f, 4.f + Rank(S), FRotator(0, F.Rotation().Yaw, 0)); W->Orbit(this, TEXT("Shield"), 4, 110, 45, .75f, 4.f + Rank(S), 100); W->Ring(L, A.Radius, C, .7f); for (AMobaUnit* U : W->Units) if (U && U->Alive() && U->Team == Team && !U->IsBuilding() && FVector::Dist2D(L, U->GetActorLocation()) < A.Radius) { U->FuryT = 4 + Rank(S); if (M) { if (HasAuthority()) U->HP = FMath::Min(U->MaxHP, U->HP + U->MaxHP * .16f); W->Burst(U->GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 6, 160, 9, .7f, 1.5f); } } GuardT = 4 + Rank(S); break;
+		case 3: W->Sfx(TEXT("Captain_3"), L); W->Shake(L, .2f); W->Slash(this, A.Radius, C, .8f, 1500, .3f); W->Orbit(this, TEXT("Hammer"), 3, A.Radius * .55f, 85, 1.25f, .34f, 1500, nullptr, FLinearColor::White, -90); W->Burst(L, FLinearColor(.4f, .26f, .14f), 10, 420, 11, .45f, .4f); Area(L, A.Radius, 62 * P); W->Ring(L, A.Radius, C, .3f);
 			if (M && HasAuthority()) for (AMobaUnit* U : W->Units) if (U && U->Alive() && U->Team != Team && !U->IsBuilding() && U->Kind != EKind::Boss && FVector::Dist2D(L, U->GetActorLocation()) < A.Radius * 1.6f) { const FVector2D N = U->Spot() + (Spot() - U->Spot()).GetClampedToMaxSize(95); if (FMobaMap::Walk(N)) U->SetActorLocation(FMobaMap::Ground(N)); } break;
 	}
 	else if (Kind != EKind::Hunter) Skill(S, Hit, P, M);
 	else switch (S)
 	{
-		case 0: W->Sfx(TEXT("PowerShot"), L); W->Shake(L, .3f); W->Burst(L + F * 90 + FVector(0, 0, 120), G, 14, 330, 9, .35f); W->Bolt(this, L + F * 60 + FVector(0, 0, 120), F, A.Range, A.Radius, 95 * P, G); if (M) for (float D : {-11.f, 11.f}) W->Bolt(this, L + F * 60 + FVector(0, 0, 120), Side(F, D), A.Range, A.Radius, 70 * P, G); break;
+		case 0: W->Sfx(TEXT("Hunter_0"), L); W->Shake(L, .3f); W->Burst(L + F * 90 + FVector(0, 0, 120), G, 14, 330, 9, .35f); W->Bolt(this, L + F * 60 + FVector(0, 0, 120), F, A.Range, A.Radius, 95 * P, G); if (M) for (float D : {-11.f, 11.f}) W->Bolt(this, L + F * 60 + FVector(0, 0, 120), Side(F, D), A.Range, A.Radius, 70 * P, G); break;
 		case 1:
 			W->Sfx(TEXT("Bow"), L); W->Ring(Aim, A.Radius, G, M ? 3.6f : 2);
 			for (int32 i = 0; i < (M ? 9 : 5); ++i)
 			{
 				FTimerHandle H; TWeakObjectPtr<AMobaUnit> Me = this; const FVector Q = Aim; const float R = A.Radius;
-				GetWorldTimerManager().SetTimer(H, [Me, Q, R, P, G] { if (Me.IsValid() && Me->Game()) { AMobaGame* GM = Me->Game(); GM->Sfx(TEXT("Rain"), Q, .6f);
-					for (int32 k = 0; k < 9; ++k) { const FVector2D O = FMath::RandPointInCircle(R); if (AMobaFx* X = GM->Effect(4, Q + FVector(O.X - 120, O.Y, 700 + FMath::FRand() * 260), TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("M_Shot"), FLinearColor(.5f, .45f, .25f), FVector(.75f, .035f, .035f), 1.1f, FRotator(-80, 0, 0))) { X->Dir = FVector(.17f, 0, -1).GetSafeNormal(); X->Speed = 2300; } }
+				GetWorldTimerManager().SetTimer(H, [Me, Q, R, P, G] { if (Me.IsValid() && Me->Game()) { AMobaGame* GM = Me->Game(); GM->Sfx(TEXT("Hunter_1"), Q, .8f, .15f);
+					for (int32 k = 0; k < 9; ++k) { const FVector2D O = FMath::RandPointInCircle(R); if (AMobaFx* X = GM->Model(TEXT("Arrow"), 4, Q + FVector(O.X - 120, O.Y, 700 + FMath::FRand() * 260), 1.3f, 1.4f, FRotator(-80, 0, 0))) { X->Dir = FVector(.17f, 0, -1).GetSafeNormal(); X->Speed = 2300; } }
 					Me->Area(Q, R, 24 * P, 0, .8f); Me->Game()->Ring(Q, R, G, .45f, true); } }, .25f + i * .4f, false);
 			}
 			break;
-		case 2: Empowered = M ? 3 : 1; break;
-		case 3: W->Sfx(TEXT("PowerShot"), L, .8f); W->Shake(L, .2f); W->Bolt(this, L + F * 60 + FVector(0, 0, 120), F, A.Range, A.Radius, 95 * P, G); if (M && Hit != 1) W->Bolt(this, L + F * 60 + FVector(0, 0, 120), Side(F, Hit ? 7 : -7), A.Range, A.Radius, 95 * P, G); break;
+		case 2: Empowered = M ? 3 : 1; W->Burst(L + FVector(0, 0, 60), FLinearColor(.35f, .95f, .25f), 20, 300, 13, .8f); break;
+		case 3: W->Sfx(TEXT("Hunter_3"), L); W->Shake(L, .2f); W->Bolt(this, L + F * 60 + FVector(0, 0, 120), F, A.Range, A.Radius, 95 * P, G); if (M && Hit != 1) W->Bolt(this, L + F * 60 + FVector(0, 0, 120), Side(F, Hit ? 7 : -7), A.Range, A.Radius, 95 * P, G); break;
 	}
 }
 void AMobaUnit::StartAttack(AMobaUnit* U)

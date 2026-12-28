@@ -84,6 +84,12 @@ public:
 	void Burst(const FVector& P, FLinearColor C, int32 N, float Speed, float Size, float Life = .5f, float Up = .8f, bool bBall = false);
 	class AMobaFx* Effect(int32 Mode, const FVector& P, const TCHAR* Mesh, const TCHAR* Mat, FLinearColor C, FVector Scale, float Life, FRotator R = FRotator::ZeroRotator);
 	void Slash(AMobaUnit* U, float Radius, FLinearColor C, float Arc, float Spin = 0, float Life = .22f);
+	/** a real model as an effect: /Game/Models/Fx/SM_<Name>; Mat null keeps its own look, "M_Soft" turns it into a ghost of colour C */
+	class AMobaFx* Model(const TCHAR* Name, int32 Mode, const FVector& P, float Scale, float Life, FRotator R = FRotator::ZeroRotator, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White);
+	void Crown(const TCHAR* Name, const FVector& P, float R, int32 N, float Scale, float Life);                                                   // a ring of models bursting out of the ground, leaning outwards
+	void Orbit(AMobaUnit* U, const TCHAR* Name, int32 N, float R, float H, float Scale, float Life, float Spin, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White, float Pitch = 0);
+	void Above(AMobaUnit* U, const TCHAR* Name, float H, float Scale, float Life, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White);   // hovers over a unit
+	void Push(const TCHAR* Name, const FVector& P, const FVector& Dir, float Range, float Scale, float Life, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White);
 
 	UPROPERTY() TArray<TObjectPtr<AMobaUnit>> Units;
 	UPROPERTY(Replicated) TArray<TObjectPtr<AMobaUnit>> Heroes;   // 0-4 blue, 5-9 red
@@ -95,7 +101,7 @@ public:
 	UPROPERTY(Replicated) TObjectPtr<AMobaUnit> TrophyOwner; UPROPERTY(Replicated) bool bTrophyOnGround = false; UPROPERTY(Replicated) FVector TrophyAt = FVector::ZeroVector;
 	bool Sees(ETeam T, const AMobaUnit* U) const;
 	bool Near(const FVector& P) const;   // worth drawing: close to what the player looks at
-	UPROPERTY() TObjectPtr<class UTexture2D> FogTex;
+	UPROPERTY() TObjectPtr<class UTexture2D> FogTex; UPROPERTY() TArray<TObjectPtr<class UStaticMesh>> Warm;
 	int32 WaveExtra[2][3] = {{0, 0, 0}, {0, 0, 0}}; UPROPERTY(Replicated) int32 WaveNet[6] = {0, 0, 0, 0, 0, 0};
 	float Might[2] = {1, 1};   // creep strength, grows with every enemy tower destroyed
 	UPROPERTY(Replicated) EPhase Phase = EPhase::Select;
@@ -164,7 +170,9 @@ public:
 	TWeakObjectPtr<AMobaUnit> From, At;
 	TArray<TWeakObjectPtr<AMobaUnit>> Struck;
 	uint8 Tag = 0; bool bFirst = false;   // bolts: what a hit does, stops at the first target
-	int32 Mode = 0; // 0 ring, 1 homing, 2 bolt, 3 fade in place (Spin deg/s, follows From), 4 fall, 5 pillar
+	int32 Mode = 0; // 0 ring, 1 homing, 2 bolt, 3 fade in place (Spin deg/s, follows From), 4 fall, 5 pillar, 6 bird, 7 bursts out of the ground, 8 circles From, 9 rope between From and Head, 10 hovers over From, 11 pushed along Dir
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Mats; TWeakObjectPtr<AMobaFx> Head; FVector Home = FVector::ZeroVector; float Turn = 0, High = 0; bool bRoll = false;
+	bool Wear(const TCHAR* Name, const TCHAR* Mt, FLinearColor C, float Scale); void Fade(float K);
 	float Spin = 0, TrailT = 0; FVector Base = FVector::OneVector;
 	float Life = .45f, Age = 0, Dmg = 0, Speed = 0, Left = 0, Width = 0, Size = 1;
 	FVector Dir = FVector::ZeroVector; FLinearColor Color;

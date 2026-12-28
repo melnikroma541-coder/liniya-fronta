@@ -73,7 +73,7 @@ def unit():
     rel = tex(m, '/Engine/EngineMaterials/DefaultNormal', 'Relief', NRM)   # baked folds, dents and scratches of this model
     nrm = custom(m, W+'float2 n=c.xy*cl*.8+l.xy*le*1.0+s.xy*me*.6+r.xy*st*1.1; return normalize(float3(n+b.xy*1.3,max(b.z,.2)));', F3, b=(rel, 'RGB'), k=(mk, 'RGB'), c=(dn[0], 'RGB'), l=(dn[1], 'RGB'), s=(dn[2], 'RGB'), r=(dn[3], 'RGB'))
     # teal and cyan become the enemy red; everything else keeps its colour
-    col = custom(m, 'float k=saturate((min(c.g,c.b)-c.r*1.35)*14)*a; float l=dot(c,float3(.3,.5,.4)); return lerp(c, lerp(float3(.55,.035,.025)*l*4.2, float3(1,.35,.06)*l*1.5, g), k);', F3, c=(t, 'RGB'), a=(amt, ''), g=(glow, ''))
+    col = custom(m, 'float t=min(c.g,c.b); float k=max(saturate((t-c.r*1.35)*14), d*saturate((t/(c.r+.003)-1.25)*4))*a; float l=dot(c,float3(.3,.5,.4)); return lerp(c, lerp(float3(.55,.035,.025)*l*4.2, float3(1,.35,.06)*l*1.5, g), k);', F3, c=(t, 'RGB'), a=(amt, ''), g=(glow, ''), d=(scalar(m, 'TeamDark', 0), ''))
     # a red-side Hunter wears autumn leaves
     col = custom(m, 'float k=saturate((c.g-max(c.r*1.12,c.b*1.5))*26)*a; return lerp(c, float3(.62,.075,.02)*dot(c,float3(.3,.6,.1))*2.6, k);', F3, c=(col, ''), a=(leaf, ''))
     base = custom(m, W+'c*=lerp(1,.62+.62*v.r,.75*(1-g)); c*=lerp(1,.8+.4*v.g,st+le*.6); c=lerp(c,c*1.75*(.8+.35*v.b),me); return lerp(c,float3(1,.95,.85),saturate(f))*(1-g*.7);', F3, k=(mk, 'RGB'), c=(col, ''), v=(va, 'RGB'), f=(fl, ''), g=(glow, ''))
@@ -158,7 +158,7 @@ def instance(slot, tex):
     kind = slot.rsplit('_', 1)[1]; mi = make(path, E.MaterialInstanceConstant, E.MaterialInstanceConstantFactoryNew()); MEL.set_material_instance_parent(mi, E.load_asset('/Game/Materials/M_Unit'))
     MEL.set_material_instance_texture_parameter_value(mi, 'Tex', tex); who = slot[2:].rsplit('_', 1)[0]; MEL.set_material_instance_texture_parameter_value(mi, 'Mask', E.load_asset(f'/Game/Textures/T_{who}_MK'))
     big = who in ('Tower', 'Throne')
-    if big: o = mi.get_editor_property('base_property_overrides'); o.set_editor_property('override_blend_mode', True); o.set_editor_property('blend_mode', E.BlendMode.BLEND_MASKED); mi.set_editor_property('base_property_overrides', o)   # can be dithered away in front of a hero
+    if big or who.startswith('Fx'): o = mi.get_editor_property('base_property_overrides'); o.set_editor_property('override_blend_mode', True); o.set_editor_property('blend_mode', E.BlendMode.BLEND_MASKED); mi.set_editor_property('base_property_overrides', o)   # can be dithered away in front of a hero
     for n, v in dict(Tile=DENS[who]/(2.6 if big else .55), Glow=1 if kind == 'Glow' else 0).items(): MEL.set_material_instance_scalar_parameter_value(mi, n, v)
     EAL.save_loaded_asset(mi); return mi
 def dress(slots): 
@@ -206,11 +206,34 @@ def things():
         imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures')
         for a in imp(f'{ROOT}Art/Textures/T_{n}_MK.png', '/Game/Textures'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
         m = [a for a in imp(f'{SRC}/SM_{n}.fbx', '/Game/Models/Static', ui('sm')) if isinstance(a, E.StaticMesh)][0]; m.set_editor_property('static_materials', dress(m.static_materials)); EAL.save_loaded_asset(m); relief(n); log('thing', n)
+def bit():
+    """lit chips of stone and earth that fly from a blow"""
+    m = new('M_Bit', used_with_instanced_static_meshes=True); c = node(m, E.MaterialExpressionVectorParameter, parameter_name='Color', default_value=E.LinearColor(1, 1, 1, 1)); outs(m, base=custom(m, 'return c*.8;', F3, c=(c, '')), rough=node(m, E.MaterialExpressionConstant, r=.9)); finish(m)
+def fx():
+    """models of the abilities: ONLY=fx [FX=Owl,Hook]"""
+    if not EAL.does_asset_exist('/Game/Materials/M_Bit'): bit()
+    only = [x for x in os.environ.get('FX', '').split(',') if x]
+    for f in sorted(glob.glob(SRC+'/Fx/SM_*.fbx')):
+        n = os.path.basename(f)[3:-4]
+        if only and n not in only: continue
+        t = f'{ROOT}Art/Textures/T_Fx{n}_BC.png'; m = [a for a in imp(f, '/Game/Models/Fx', ui('sm')) if isinstance(a, E.StaticMesh)][0]; sl = m.static_materials
+        if os.path.exists(t):
+            imp(t, '/Game/Textures')
+            for a in imp(f'{ROOT}Art/Textures/T_Fx{n}_MK.png', '/Game/Textures'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
+            sl = dress(sl)
+        else:
+            for q in sl: q.material_interface = E.load_asset('/Game/Materials/M_Shot')
+        m.set_editor_property('static_materials', sl); EAL.save_loaded_asset(m)
+        if os.path.exists(t): relief('Fx'+n)
+        log('fx', n)
 def painted(): icons('I_G_*.png', 'I_Rune_*.png')
-def one_hero(n):
+def one_hero(n):   # TeamDark: painted cloth has dark folds that must change colour with the team too
     d = f'{SRC}/Characters/{n}/'; imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures')
     for a in imp(f'{ROOT}Art/Textures/T_{n}_MK.png', '/Game/Textures'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
     skeletal(d); icons(f'I_{n}*.png', f'I_M_{n}*.png')
+    for k in ('Paint', 'Metal', 'Glow'):   # a new mesh has a new texture density
+        p = f'/Game/Materials/Units/MI_{n}_{k}'
+        if EAL.does_asset_exist(p): mi = E.load_asset(p); MEL.set_material_instance_scalar_parameter_value(mi, 'Tile', DENS[n]/.55); MEL.set_material_instance_scalar_parameter_value(mi, 'TeamDark', float(n in ('Captain', 'Gromnitsa') or n.startswith('Creep'))); EAL.save_loaded_asset(mi)
 
 def anims():
     """new or changed animations only; meshes and materials stay"""

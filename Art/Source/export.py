@@ -9,9 +9,10 @@ dens = json.load(open(TEX+'/density.json')) if os.path.exists(TEX+'/density.json
 def bake(o, size=2048):
     for x in bpy.data.objects: x.select_set(False)
     o.select_set(True); bpy.context.view_layer.objects.active = o
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=radians(60), island_margin=.0015)
-    bpy.ops.object.mode_set(mode='OBJECT')
+    if not o.get('uv_ready'):
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.smart_project(angle_limit=radians(60), island_margin=.0015)
+        bpy.ops.object.mode_set(mode='OBJECT')
     name = 'T_'+o.name[3:]+'_BC'; img = bpy.data.images.new(name, size, size)
     for m in o.data.materials:
         n, l = m.node_tree.nodes, m.node_tree.links
@@ -40,7 +41,7 @@ def bake(o, size=2048):
     for t in me.loop_triangles: a, b, c = (uv[i].uv for i in t.loops); A += t.area; U += abs((b-a).cross(c-a))/2
     dens[o.name[3:]] = (A/U)**.5   # metres covered by one UV unit, so detail textures keep a real-world size
     json.dump(dens, open(TEX+'/density.json', 'w'), indent=1)
-    idx = [p.material_index for p in o.data.polygons]; o.data.materials.clear()  # clear() resets face indices
+    idx = [p.material_index if p.material_index < len(MATS) else 0 for p in o.data.polygons]; [idx.__setitem__(i, 2) for i in o.get('glowfaces', [])]; o.data.materials.clear()  # clear() resets face indices; sculpted parts bring extra slots
     for k in MATS:
         m = bpy.data.materials.new(f'M_{o.name[3:]}_{k}'); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links
         p = next(x for x in n if x.type == 'BSDF_PRINCIPLED'); t = n.new('ShaderNodeTexImage'); t.image = img

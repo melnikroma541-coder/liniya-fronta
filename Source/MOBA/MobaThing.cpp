@@ -20,8 +20,16 @@ AMobaThing* AMobaThing::PutRune(AMobaGame* G, uint8 S, const FVector& P) { AMoba
 void AMobaThing::BeginPlay()
 {
 	Super::BeginPlay(); if (AMobaGame* G = AMobaGame::Of(this)) G->Things.Add(this);
-	const TCHAR* N = Type == EThing::Ward ? TEXT("Ward") : Type == EThing::Trap ? TEXT("Trap") : Type == EThing::Flower ? TEXT("Flower") : Type == EThing::Owl ? TEXT("Owl") : Type == EThing::Rune ? TEXT("Rune") : nullptr;
-	if (N) { Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Models/Static/SM_%s.SM_%s"), N, N))); SetActorScale3D(FVector(Type == EThing::Rune ? 1.35f : Type == EThing::Trap ? 1.2f : 1.25f)); }
+	const TCHAR* N = Type == EThing::Ward ? TEXT("Ward") : Type == EThing::Trap ? TEXT("Trap") : Type == EThing::Flower ? TEXT("Bloom") : Type == EThing::Owl ? TEXT("Owl") : Type == EThing::Rune ? TEXT("Rune") : Type == EThing::Flask ? TEXT("Flask") : Type == EThing::Puddle ? TEXT("Shrooms") : Type == EThing::Grove ? TEXT("Sapling") : nullptr;
+	if (N) { Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Models/Fx/SM_%s.SM_%s"), N, N))); SetActorScale3D(FVector(Type == EThing::Trap || Type == EThing::Flask ? 1.3f : 1.15f)); }
+	if (AMobaGame* G = AMobaGame::Of(this))
+	{
+		const FVector L = GetActorLocation();
+		if (Type == EThing::Storm && By) { G->Orbit(By, TEXT("Cloud"), 7, Radius * .8f, 210, .3f, 5, 26); G->Orbit(By, TEXT("Cloud"), 4, Radius * .45f, 290, .2f, 5, -38); }   // a ring, so that the fight under it stays visible
+		else if (Type == EThing::Puddle) G->Crown(TEXT("Shrooms"), L, Radius * .7f, 6, .6f, 4);
+		else if (Type == EThing::Mire) { G->Crown(TEXT("Vines"), L, Radius * .3f, 3, 1.2f, 4); G->Crown(TEXT("Vines"), L, Radius * .8f, 9, 1.05f, 4); }
+		else if (Type == EThing::Grove) { G->Crown(TEXT("Bloom"), L, Radius * .55f, 7, .7f, 6); G->Crown(TEXT("Bloom"), L, Radius * .9f, 11, .8f, 6); }
+	}
 	SetActorHiddenInGame(Secret());
 }
 void AMobaThing::EndPlay(const EEndPlayReason::Type R) { if (AMobaGame* G = AMobaGame::Of(this)) G->Things.Remove(this); Super::EndPlay(R); }
@@ -29,7 +37,7 @@ void AMobaThing::EndPlay(const EEndPlayReason::Type R) { if (AMobaGame* G = AMob
 void AMobaThing::Tick(float Dt)
 {
 	Super::Tick(Dt); AMobaGame* G = AMobaGame::Of(this); if (!G) return; Age += Dt;
-	if (Type == EThing::Storm && By) SetActorLocation(By->GetActorLocation());
+	if (Type == EThing::Storm) { if (By) SetActorLocation(By->GetActorLocation()); }
 	const FVector L = GetActorLocation(); const int32 My = int32(G->MyTeam()); const bool bSee = Secret() ? int32(Team) == My || Shown[My] : G->Near(L);
 	SetActorHiddenInGame(!bSee && (Secret() || int32(Team) != My));
 	if (Type == EThing::Rune) { static const FLinearColor RuneC[4] = {FLinearColor(.2f, .75f, 1), FLinearColor(1, .15f, .05f), FLinearColor(.1f, 1, .45f), FLinearColor(.6f, .25f, 1)}; if (bSee && (DrawT -= Dt) <= 0) { DrawT = .45f; G->Ring(L, 105, RuneC[Sub & 3], .9f, true); G->Burst(L + FVector(0, 0, 70), RuneC[Sub & 3], 4, 90, 9, .8f, 1.4f); } }
@@ -55,7 +63,7 @@ void AMobaThing::Tick(float Dt)
 		if (Age > .8f) for (AMobaUnit* U : G->Heroes) if (U && U->Alive() && U->Team != Team && FVector::Dist2D(U->GetActorLocation(), L) < Radius)
 		{
 			for (AMobaUnit* V : G->Heroes) if (V && V->Alive() && V->Team != Team && (V == U || (bMaster && FVector::Dist2D(V->GetActorLocation(), L) < 260))) { V->Tie(1.5f); V->MarkT = FMath::Max(V->MarkT, 2.f); if (By) V->TakeHit(60 * Power, By); }
-			G->Sfx(TEXT("HitMetal"), L); Destroy(); return;
+			G->Sfx(TEXT("Lovchiy_1b"), L); G->Tell(EFx::Snap, U); Destroy(); return;
 		}
 	}
 	else if (Type == EThing::Flower)
@@ -63,7 +71,7 @@ void AMobaThing::Tick(float Dt)
 		if (Age > .6f) for (AMobaUnit* U : G->Heroes) if (U && U->Alive() && U->Team == Team && U->HP < U->MaxHP - 5 && FVector::Dist2D(U->GetActorLocation(), L) < 95)
 		{
 			for (AMobaUnit* V : G->Heroes) if (V && V->Alive() && V->Team == Team && (V == U || (bMaster && FVector::Dist2D(V->GetActorLocation(), L) < 420))) V->Heal(80 * Power);
-			Destroy(); return;
+			G->Sfx(TEXT("Travnitsa_2b"), L); G->Tell(EFx::Bloom, U); Destroy(); return;
 		}
 	}
 	// a secret found by an enemy hero standing over it gets broken

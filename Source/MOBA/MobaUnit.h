@@ -18,7 +18,7 @@ const TArray<int32>& Build(int32 Part);   // what the shop advises and the bots 
 struct FStats { float Dmg = 0, HP = 0, Armor = 0, Speed = 0, Haste = 0, Mana = 0, ManaReg = 0, Reg = 0, Amp = 0, Quick = 0, Steal = 0; };
 
 /** moments of a fight that guests replay */
-enum class EFx : uint8 { Land, Exec, Swing, Start, Death, Stun, Level, Zap, Heal };
+enum class EFx : uint8 { Land, Exec, Swing, Start, Death, Stun, Level, Zap, Heal, Snap, Bloom };
 USTRUCT() struct FFxEvent
 {
 	GENERATED_BODY()

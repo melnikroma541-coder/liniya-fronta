@@ -22,9 +22,9 @@ if os.environ.get('ONLY') == 'works': works(); H = {}
 for n, L in H.items():
     reset(); random.seed(7); mk, an = BUILD[n]; r = an(mk()); act = {a.name[len(n)+3:]: a for a in r.acts}
     for i, (a, f, t, s) in enumerate(L): play(r, act[a]); bpy.context.scene.frame_set(f); shoot(f'{n}_{i}', t, s)
-    play(r, act['Idle']); bpy.context.scene.frame_set(0); shoot(n, (0, -10 if n != 'Valun' else -35, FACE.get(n, 163)), 92 if n != 'Valun' else 150, (-.35, -1, .08))
+    play(r, act['Idle']); bpy.context.scene.frame_set(0); shoot(n, (0, -10 if n != 'Valun' else -35, FACE.get(n, 163)), 92 if n != 'Valun' else 150, (-.35, -1, .08 if n != 'Top' else -.3))
     if n == 'Hunter': shoot('Item_2', (0, -5, 22), 72, (-.8, -1, .45))
 for i, k in enumerate(('Shield', 'Archer', 'Banner', 'Sword') if len(H) > 1 else ()):
-    reset(); random.seed(7); r = creep(k, chars.creep(k)); play(r, r.acts[0]); bpy.context.scene.frame_set(0); shoot(f'Wave_{i}', (4, -10, 62 if k != 'Banner' else 82), 118 if k != 'Banner' else 158, (-.2, -1, .15))
+    reset(); random.seed(7); mk, an = BUILD['Creep_'+k]; r = an(mk()); play(r, r.acts[0]); bpy.context.scene.frame_set(0); shoot(f'Wave_{i}', (4, -10, 62 if k != 'Banner' else 82), 118 if k != 'Banner' else 158, (-.2, -1, .15))
 for i, (f, tgt, s, d) in enumerate(() if len(H) < 2 else (('SM_Captain_Weapon', None, 1.05, (1, -.6, .5)), ('SM_Captain_Shield', None, 1.35, (.12, -1, .1)))):
     reset(); bpy.ops.import_scene.fbx(filepath=f'{ART}/FBX/{f}.fbx'); o = next(x for x in bpy.data.objects if x.type == 'MESH'); bpy.context.view_layer.update(); b = [o.matrix_world@V(c) for c in o.bound_box]; shoot(f'Item_{i}', sum(b, V())/8, s, d)
