@@ -13,16 +13,21 @@ void AMobaUnit::ThinkBot(float Dt)
 
 	// which lane: own one early, together from minute 14, and home when a throne is in danger
 	int32 Ln = Duty; const bool bForest = Part == 3 && Now > ForestOpens - 8 && Now < TeamUp && GankT <= 0;   // until the camps wake the forest bot helps on the top lane
-	if (Now > TeamUp) { Ln = (int32(Now / 150) + T) % 3; float Best = -1; for (int32 k = 0; k < 3; ++k) { int32 Down = 0; for (AMobaUnit* U : G->Units) if (U && U->Kind == EKind::Tower && U->Team != Team && U->Lane == k && U->Alive()) ++Down; const float V = (3 - Down) * 2 + (k == Ln ? 1.5f : 0); if (V > Best) { Best = V; Ln = k; } } }
-	for (AMobaUnit* U : G->Units) if (U && U->IsBuilding() && U->Alive() && U->Team == Team && GetWorld()->GetTimeSeconds() - U->LastHitT < 3 && (U->Kind == EKind::Throne || (U->Tier == 2 && Now > 480) || FVector::Dist2D(U->GetActorLocation(), L) < 3000)) { if (U->Kind == EKind::Throne) { if (FVector::Dist2D(U->GetActorLocation(), L) > 1500 && Hp > .3f) { OrderMove(U->GetActorLocation()); return; } } else Ln = U->Lane; }
+	if (Now > TeamUp) { Ln = (int32(Now / 150) + T) % 3; float Best = -1; for (int32 k = 0; k < 3; ++k) { int32 Down = 0; for (AMobaUnit* U : G->Units) if (U && (U->Kind == EKind::Tower || U->Kind == EKind::Barrack) && U->Team != Team && U->Lane == k && U->Alive()) ++Down; const float V = (5 - Down) * 2 + (k == Ln ? 1.5f : 0); if (V > Best) { Best = V; Ln = k; } } }
+	for (AMobaUnit* U : G->Units) if (U && U->IsBuilding() && U->Alive() && U->Team == Team && GetWorld()->GetTimeSeconds() - U->LastHitT < 3 && (U->Lane < 0 || (U->Tier >= 2 && Now > 480) || FVector::Dist2D(U->GetActorLocation(), L) < 3000))
+	{
+		if (U->HP < U->MaxHP * (U->Lane < 0 ? .75f : .45f) && U->Tier > 0 && Now - U->LastHitGame < 1.5f && G->FortCool[T] <= 0) G->Fort(Team);
+		const float Far = FVector::Dist2D(U->GetActorLocation(), L); if (Far > 5200 && Hp > .6f && ChannelT <= 0 && Part != 4 && Teleport(U->GetActorLocation())) return;
+		if (U->Lane < 0) { if (Far > 1500 && Hp > .3f && ChannelT <= 0) { OrderMove(U->GetActorLocation()); return; } } else Ln = U->Lane;
+	}
 
 	if (GankT > 0 && Now < TeamUp) Ln = GankLane;
 	// look around
-	AMobaUnit *Kill = nullptr, *Deny = nullptr, *Near = nullptr, *Foe = nullptr, *Tower = nullptr, *Build = nullptr; float NearD = 1e9f, FoeS = 1e9f, Front = S > 0 ? -1e9f : 1e9f; int32 Friends = 0, Foes = 0, Pals = 0, Rivals = 0, Tank = 0; float MyS = FMobaMap::Along(Ln, Me);
+	AMobaUnit *Kill = nullptr, *Deny = nullptr, *Near = nullptr, *Foe = nullptr, *Tower = nullptr, *Build = nullptr, *Loot = nullptr; float NearD = 1e9f, FoeS = 1e9f, Front = S > 0 ? -1e9f : 1e9f; int32 Friends = 0, Foes = 0, Pals = 0, Rivals = 0, Tank = 0; float MyS = FMobaMap::Along(Ln, Me);
 	for (AMobaUnit* U : G->Units)
 	{
-		if (!U || !U->Alive() || U == this || U->IsMonster()) continue; const float D = Gap(U);
-		if (U->IsBuilding()) { if (U->Team != Team) { if (U->Kind == EKind::Tower && D < 720) Tower = U; if (D < 1300 && U->Vulnerable() && (!Build || D < Gap(Build))) Build = U; } continue; }
+		if (!U || !U->Alive() || U == this || U->IsMonster()) continue; const float D = Gap(U); if (U->Kind == EKind::Caravan) { if (U->Team != Team && D < 900 && G->Sees(Team, U)) Loot = U; continue; }
+		if (U->IsBuilding()) { if (U->Team != Team) { if (U->Kind == EKind::Tower && D < 720) Tower = U; if (D < 1300 && U->Exposed() && (!Build || D < Gap(Build))) Build = U; } continue; }
 		if (!G->Sees(Team, U)) continue;
 		if (U->IsHero()) { if (U->Team == Team) { if (D < 1100) ++Pals; } else if (D < 1400) { ++Rivals; const float V = D + U->HP * .9f; if (V < FoeS) { FoeS = V; Foe = U; } } continue; }
 		if (U->Team == Team) { if (D < 900) ++Friends; if (U->Lane == Ln) { const float P = FMobaMap::Along(Ln, U->Spot()); Front = S > 0 ? FMath::Max(Front, P) : FMath::Min(Front, P); } }
@@ -34,8 +39,11 @@ void AMobaUnit::ThinkBot(float Dt)
 	const float FoeD = Foe ? Gap(Foe) : 1e9f;
 
 	// survive
-	if (Hp < .24f || (bHome && Hp < .92f) || (Hp < .5f && Rivals >= Pals + 3)) { if (Foe && !bBusy && FoeD < 500 && BotSkills(Foe, FoeD, false, false, 0)) return; if (ChannelT > 0) return; if (const int32 Sc = Find(4); Sc >= 0 && Rivals == 0 && FVector::Dist2D(L, Home()) > 4500 && Use(Sc, Home())) return; OrderMove(Home()); return; }
+	if (Hp < .24f || (bHome && Hp < .92f) || (Hp < .5f && Rivals >= Pals + 3)) { if (Foe && !bBusy && FoeD < 500 && BotSkills(Foe, FoeD, false, false, 0)) return; if (ChannelT > 0) return; if (Rivals == 0 && FVector::Dist2D(L, Home()) > 4500 && Teleport(Home())) return; OrderMove(Home()); return; }
 	if (ChannelT > 0) return;
+	// healed at home and the lane is far: straight to its front tower
+	if (bHome && Now > 200 && TpCool <= 0 && !bForest) { AMobaUnit* To = nullptr; float Best = 4200; for (AMobaUnit* U : G->Units) if (U && U->Kind == EKind::Tower && U->Alive() && U->Team == Team && U->Lane == Ln) if (const float D = FVector::Dist2D(U->GetActorLocation(), L); D > Best) { Best = D; To = U; } if (To && Teleport(To->GetActorLocation())) return; }
+	if (!bBusy && BotItems(Foe, FoeD, Hp, Pals, Rivals)) return;
 	if (BotErrands(Hp, Rivals, Pals)) return;
 	if (Tower && (Tower->Target == this || (Tank < 2 && !(Foe && Foe->HP < Foe->MaxHP * .15f)))) { const float P = FMobaMap::Along(Ln, Me) - S * 900; OrderMove(FMobaMap::Ground(FMobaMap::LaneAt(Ln, P))); return; }
 
@@ -56,12 +64,13 @@ void AMobaUnit::ThinkBot(float Dt)
 	{
 		if (Foe && FoeD < 500 && bEdge) { OrderAttack(Foe); return; }
 		if (Hp < .42f) { OrderMove(Home()); return; }
-		AMobaUnit* M = nullptr; float Bm = 1e9f; for (AMobaUnit* U : G->Units) if (U && U->Alive() && U->IsMonster() && U->Kind != EKind::Boss && FVector2D::DotProduct(U->Spot() - FVector2D::ZeroVector, FMobaMap::Base(S).GetSafeNormal()) > -500) { const float D = Gap(U); const float V = D + (U->Kind == EKind::Golem && Level < 3 ? 2500 : 0) + (Target == U ? -200 : 0); if (V < Bm) { Bm = V; M = U; } }
+		AMobaUnit* M = nullptr; float Bm = 1e9f; for (AMobaUnit* U : G->Units) if (U && U->Alive() && U->IsMonster() && U->Kind != EKind::Boss && FVector2D::DotProduct(U->Spot() - FVector2D::ZeroVector, FMobaMap::Base(S).GetSafeNormal()) > -500) { const float D = Gap(U); const float V = D + (U->Kind == EKind::Golem && Level < 3 ? 2500 : 0) + (U->Vet > 1.5f && Level < 10 ? 9000 : 0) + (Target == U ? -200 : 0); if (V < Bm) { Bm = V; M = U; } }
 		if (M) { if (Gap(M) < 500) { if (!bBusy && Mana > MaxMana * .55f && Kind != EKind::Lekar && (Cast(0, M->GetActorLocation()) || (Kind != EKind::Travnitsa && Cast(1, M->GetActorLocation())))) return; M->Seen[T] = true; OrderAttack(M); } else OrderMove(FMobaMap::Ground(M->Den)); return; }
 	}
 	// the stone guardian: as a group, when no enemies are in sight
 	if (IsValid(G->Boss) && G->Boss->Alive() && Now > 330 && Rivals == 0 && Hp > .5f && Level >= 6) { AMobaUnit* B = G->Boss.Get(); const float D = Gap(B); int32 With = 0; for (AMobaUnit* H : G->Heroes) if (H && H != this && H->Alive() && H->Team == Team && H->Gap(B) < 1500) ++With; if ((D < 3600 && With >= 1) || (D < 2600 && Level >= 8)) { if (D < 700) { B->Seen[T] = true; if (!bBusy && Mana > MaxMana * .5f) for (int32 k : {0, 1}) if (Cast(k, B->GetActorLocation())) return; OrderAttack(B); } else OrderMove(B->GetActorLocation()); return; } }
 
+	if (Loot && Hp > .4f && Rivals <= Pals + 1) { OrderAttack(Loot); return; }
 	if (Kill) { OrderAttack(Kill); return; }
 	if (Deny) { OrderAttack(Deny); return; }
 	if (Foe && bEdge)
@@ -74,7 +83,7 @@ void AMobaUnit::ThinkBot(float Dt)
 
 	// take a place behind the front of the lane
 	const float Len = FMobaMap::LaneLen(Ln), Safe = S > 0 ? Len * .36f : Len * .64f; float P = FMath::Abs(Front) < 1e8f ? Front - S * (Foes == 0 && Friends > 0 ? 60 : Def(Kind).bRanged ? 330 : 130) : Safe;
-	P = FMath::Clamp(P, 900.f, Len - 900); FVector2D Q = FMobaMap::LaneAt(Ln, P); const FVector2D D = (FMobaMap::LaneAt(Ln, P + 60) - FMobaMap::LaneAt(Ln, P - 60)).GetSafeNormal(); Q += FVector2D(-D.Y, D.X) * (float(GetUniqueID() % 5) - 2) * 95;
+	P = FMath::Clamp(P, 700.f, Len - 700); FVector2D Q = FMobaMap::LaneAt(Ln, P); const FVector2D D = (FMobaMap::LaneAt(Ln, P + 60) - FMobaMap::LaneAt(Ln, P - 60)).GetSafeNormal(); Q += FVector2D(-D.Y, D.X) * (float(GetUniqueID() % 5) - 2) * 95;
 	if (FVector2D::Distance(Q, Me) > 110) { if (Order != EOrder::Move || FVector2D::Distance(FVector2D(Dest), Q) > 90) OrderMove(FVector(Q, 0)); } else if (Order == EOrder::Attack) OrderStop();
 }
 
@@ -107,13 +116,15 @@ bool AMobaUnit::BotSkills(AMobaUnit* Foe, float FoeD, bool bEdge, bool bAll, flo
 /** buys towards the advised set, keeps a flask and a scroll, supports keep wards; late gold feeds the waves */
 void AMobaUnit::BotShop()
 {
-	if (Alive() && !AtHome()) return; AMobaGame* G = Game();
-	if (Part > 2 && Find(2) < 0 && G->Stock[int32(Team)] > 0) Buy(2); if (G->Clock < 900 && Find(0) < 0 && Gold > 60) Buy(0); if (G->Clock > 60 && Find(4) < 0 && Gold > 380) Buy(4);
+	AMobaGame* G = Game(); if (!Alive() && G->Clock > 1200 && RespawnT > 22 && Gold > BuyoutCost() + 900) { Buyout(); return; }
+	if (Alive() && !AtHome()) { if (!IsValid(G->Carts[int32(Team)]) || G->Clock < 90) return; int32 N = 0; for (uint8 K : Crate) N += K > 0; if (N > 1) return; }   // far from home the caravan brings it
+	if (Part > 2 && Find(2) < 0 && G->Stock[int32(Team)] > 0) Buy(2); if (G->Clock < 900 && Find(0) < 0 && Gold > 60) Buy(0);
 	if (Part > 1) { const int32* X = G->WaveExtra[int32(Team)]; const int32 Sum = X[0] + X[1] + X[2]; if (Sum < 5 && G->Clock > 300 + Sum * 150 && Gold > 700) BuyWave(X[2] == 0 && Sum >= 2 ? 2 : X[0] <= X[1] ? 0 : 1); }
-	for (int32 I : Build(Part))
+	auto Has = [this](int32 I) { if (Find(I) >= 0) return true; for (uint8 K : Crate) if (K == I + 1) return true; return false; };
+	for (int32 I : Build(Part, Style))
 	{
-		if (Find(I) >= 0 || (I == 7 && Find(16) >= 0)) continue; if (Buy(I)) continue;
-		if (I == 7 && Find(16) < 0) return; bool bGot = false; for (int32 Q : {Item(I).A, Item(I).B}) if (Q >= 0 && Find(Q) < 0 && Buy(Q)) bGot = true; if (!bGot) return;
+		if (Has(I) || (I == Boots && Has(WatchBoots))) continue; if (Buy(I)) continue;
+		if (I == Boots) return; bool bGot = false; for (int32 Q : {Item(I).A, Item(I).B}) if (Q >= 0 && !Has(Q) && Buy(Q)) bGot = true; if (!bGot) return;
 	}
 }
 /** things worth leaving the lane for: dodging, items, wards, runes, a gank, shopping */
@@ -127,7 +138,6 @@ bool AMobaUnit::BotErrands(float Hp, int32 Rivals, int32 Pals)
 		if (FMath::FRand() < Reflex[G->BotLevel % 3]) { const FVector Sd = F->Dir.RotateAngleAxis(FVector::CrossProduct(F->Dir, D).Z >= 0 ? 90 : -90, FVector::UpVector); OrderMove(L + Sd * 220); return true; }
 	}
 	if (Hp < .55f && Find(0) >= 0 && RegenT <= 0 && Now - LastHitGame > 1) Use(Find(0), L); if (Mana < MaxMana * .3f && Find(1) >= 0 && BrewT <= 0) Use(Find(1), L);
-	if (Rivals > 0 && Pals > 0 && Hp < .8f && Find(17) >= 0) Use(Find(17), L); if (Hp < .3f && Rivals > 0 && Find(16) >= 0) Use(Find(16), Home());
 	// a ward where it matters: rune banks, the pits, the middle of the outer lanes
 	if (const int32 S = Find(2); S >= 0 && Rivals == 0 && G->BotLevel > 0 && Now > 30)
 	{
@@ -150,7 +160,26 @@ bool AMobaUnit::BotErrands(float Hp, int32 Rivals, int32 Pals)
 		}
 		if (To >= 0) { GankLane = To; GankT = 25; ++G->Ganks; }
 	}
-	// rich and nobody around: a trip to the shop
-	if (Rivals == 0 && Hp < .75f && !AtHome() && Now > 240) for (int32 I : Build(Part)) if (Find(I) < 0) { if (Gold >= Price(I) + 40) { if (const int32 S = Find(4); S >= 0 && FVector::Dist2D(L, Home()) > 3500 && Use(S, Home())) return true; OrderMove(Home()); return true; } break; }
+	return false;
+}
+/** active items: what a sensible player would press right now */
+bool AMobaUnit::BotItems(AMobaUnit* Foe, float FoeD, float Hp, int32 Pals, int32 Rivals)
+{
+	AMobaGame* G = Game(); if (G->BotLevel == 0 || StunT > 0) return false; const FVector L = GetActorLocation(), P = Foe ? Foe->GetActorLocation() : L, Off = L + (L - P).GetSafeNormal2D() * 900;
+	auto Press = [&](int32 I, const FVector& At) { const int32 S = Find(I); return S >= 0 && BagCool[S] <= 0 && Use(S, At); };
+	AMobaUnit* Weak = nullptr; for (AMobaUnit* U : G->Heroes) if (U && U->Alive() && U->Team == Team && FVector::Dist2D(U->GetActorLocation(), L) < 760 && (!Weak || U->HP / U->MaxHP < Weak->HP / Weak->MaxHP)) Weak = U;
+	const float Low = Weak ? Weak->HP / Weak->MaxHP : 1; const FVector W = Weak ? Weak->GetActorLocation() : L;
+	if (!Foe) return Press(Greed, L);
+	// in trouble
+	if (Hp < .32f && FoeD < 700 && (Press(Fang, Off) || Press(MistCloak, L) || Press(WatchBoots, Off) || Press(WindStaff, P))) return true;
+	if (Low < .45f && Weak && (Press(Shroud, W) || Press(Cross, L) || Press(UnionFlag, L))) return true;
+	if (Weak && (Weak->StunT > 0 || Weak->RootT > 0) && Low < .7f && Press(Shroud, W)) return true;
+	if (Pals + 1 < Rivals && Hp < .6f) return false;
+	// in a fight
+	if (FoeD < 650) for (int32 I : {Drum, Claw, SilentEye, SunStaff}) if (FMath::FRand() < .35f && Press(I, P)) return true;
+	if (FoeD < 300 && Rivals >= 2 && (Press(Will, L) || Press(Spikes_, L))) return true;
+	if (FoeD < 650 && Rivals >= 2 && Pals >= 1 && FMath::FRand() < .2f && Press(Cradle, P)) return true;
+	if (Foe->HP < Foe->MaxHP * .3f && FoeD > 350 && FoeD < 900 && Hp > .45f && Press(Fang, P)) return true;
+	int32 Spent = 0; for (int32 k = 0; k < 4; ++k) Spent += Rank(k) > 0 && Cool[k] > 6; if (Spent >= 3 && FoeD < 800 && Press(Sands, L)) return true;
 	return false;
 }

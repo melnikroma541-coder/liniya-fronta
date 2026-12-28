@@ -4,7 +4,7 @@
 /** The map as the rules see it: where one can walk, how high the ground is, where the lanes run. Data comes from Tools/map_layout.py */
 struct FMobaMap
 {
-	static constexpr float Half = 6600;
+	static constexpr float Half = 7500;
 	static float Sample(const unsigned char* Grid, double X, double Y);
 	static bool Walk(const FVector2D& P);
 	static float Height(double X, double Y);

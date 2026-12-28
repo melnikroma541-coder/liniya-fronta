@@ -7,9 +7,9 @@
 class AMobaGame;
 
 /** everything a key can do, in the order of the settings page; 0-3 are the skills, Item1-6 the bag */
-enum EAct { SkillQ, SkillW, SkillE, SkillR, Item1, Item2, Item3, Item4, Item5, Item6, Shop, Stop, Center, Follow, CamUp, CamDown, CamLeft, CamRight, Scores, Mute, ActNum };
+enum EAct { SkillQ, SkillW, SkillE, SkillR, Item1, Item2, Item3, Item4, Item5, Item6, Tele, Shop, Quick, Sweep, Stop, Fortress, CartLane, Center, Follow, CamUp, CamDown, CamLeft, CamRight, Scores, Mute, ActNum };
 /** numbers of the settings page, see Opts in the .cpp for names and limits */
-enum EOpt { Vol, VolFx, VolUi, CamSpeed, Edge, Quality, Scale, FpsCap, ShowFps, OptNum };
+enum EOpt { Vol, VolFx, VolUi, CamSpeed, Edge, Quality, Scale, FpsCap, ShowFps, CurSet, CurSize, OptNum };
 
 UCLASS()
 class AMobaCamera : public APawn
@@ -39,6 +39,9 @@ public:
 	UFUNCTION(Server, Reliable) void S_Cast(uint8 Slot, FVector_NetQuantize P);
 	UFUNCTION(Server, Reliable) void S_Buy(uint8 What);
 	UFUNCTION(Server, Reliable) void S_Learn(uint8 Slot);
+	UFUNCTION(Server, Reliable) void S_Tele(FVector_NetQuantize P);
+	UFUNCTION(Server, Reliable) void S_Sweep(FVector_NetQuantize P);
+	UFUNCTION(Server, Reliable) void S_Team(uint8 What, FVector_NetQuantize P);   // 0 fortress, 1 the next lane for the caravan, 2 buy out, 3 a mark for the allies
 	UFUNCTION(Server, Reliable) void S_Use(uint8 Slot, FVector_NetQuantize P);
 	UFUNCTION(Server, Reliable) void S_Sell(uint8 Slot);
 	UFUNCTION(Server, Reliable) void S_Swap(uint8 A, uint8 B);
@@ -56,7 +59,8 @@ public:
 	class AMobaSeat* Seat() const;
 	void Graphics();
 	FKey Keys[ActNum]; int32 Opt[OptNum]; int32 Tab = 0, Wait = -1; FString KeyNote;   // Wait: the action whose new key we are listening for
-	bool bShop = false; int32 ShopTab = 1, Held_ = -1;   // Held_: the bag slot picked up with the mouse
+	bool bShop = false; int32 Wish = -1, Held_ = -1, Style = 0; bool bSweepAim = false; TWeakObjectPtr<AMobaUnit> Look; double PingT = -9;   // Wish: the item saved up for; Look: whose portrait is shown
+	void Cursors(); void Portrait(float Dt); UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> Face; UPROPERTY() TObjectPtr<class ASceneCapture2D> FaceEye; float FaceT = 0; bool bFace = false;   // Held_: the bag slot picked up with the mouse
 	void Rebind(int32 Act, const FKey& Key);
 	void Defaults(int32 OfTab);
 	FString Label(int32 Act) const;
@@ -93,7 +97,7 @@ private:
 	void Fill(float X, float Y, float W, float H, float V, FLinearColor C, float Ghost = -1);              // glossy bar
 	void Box(float X, float Y, float W, float H, FLinearColor C);
 	void Button(int32 Id, float X, float Y, float W, float H, const FString& Key, const FString& Title, const FString& Sub, bool bOn, float Cover = 0);
-	void Menu(AMobaGame* G, class AMobaPlayer* PC); void Options(AMobaGame* G, class AMobaPlayer* PC); void Store(AMobaGame* G, AMobaUnit* Me, class AMobaPlayer* PC); void Score(AMobaGame* G, float Y);
+	void Menu(AMobaGame* G, class AMobaPlayer* PC); void Options(AMobaGame* G, class AMobaPlayer* PC); void Store(AMobaGame* G, AMobaUnit* Me, class AMobaPlayer* PC); void Side(AMobaGame* G, AMobaUnit* Me, class AMobaPlayer* PC); void Score(AMobaGame* G, float Y);
 	void Bars(AMobaGame* G, AMobaUnit* Me); void Panel(AMobaGame* G, AMobaUnit* Me); void Map(AMobaGame* G);
 	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> Icons;
 	FBox2D MapBox;

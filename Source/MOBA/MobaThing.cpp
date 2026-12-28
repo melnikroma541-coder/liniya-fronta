@@ -70,7 +70,7 @@ void AMobaThing::Tick(float Dt)
 	{
 		if (Age > .6f) for (AMobaUnit* U : G->Heroes) if (U && U->Alive() && U->Team == Team && U->HP < U->MaxHP - 5 && FVector::Dist2D(U->GetActorLocation(), L) < 95)
 		{
-			for (AMobaUnit* V : G->Heroes) if (V && V->Alive() && V->Team == Team && (V == U || (bMaster && FVector::Dist2D(V->GetActorLocation(), L) < 420))) V->Heal(80 * Power);
+			for (AMobaUnit* V : G->Heroes) if (V && V->Alive() && V->Team == Team && (V == U || (bMaster && FVector::Dist2D(V->GetActorLocation(), L) < 420))) V->Heal(80 * Power, true, By);
 			G->Sfx(TEXT("Travnitsa_2b"), L); G->Tell(EFx::Bloom, U); Destroy(); return;
 		}
 	}
@@ -101,7 +101,7 @@ void AMobaThing::Beat(AMobaGame* G)
 				U->Slow(.7f); U->TakeHit(27.5f * Power, By); if (float& T = Stay.FindOrAdd(U); T >= 0 && (T += .5f) >= 2) { T = -1; U->Tie(1.5f); }
 				if (bMaster && U->Alive()) { const FVector2D N = U->Spot() + (FVector2D(L) - U->Spot()).GetClampedToMaxSize(70); if (FMobaMap::Walk(N) && U->Kind != EKind::Boss) U->SetActorLocation(FMobaMap::Ground(N)); }
 				break;
-			case EThing::Grove: U->Heal(U->MaxHP * .5f * Power, false); if (bMaster) { U->GuardT = FMath::Max(U->GuardT, .7f); U->GuardK = .8f; } break;
+			case EThing::Grove: U->Heal(U->MaxHP * .5f * Power, false, By); if (bMaster) { U->GuardT = FMath::Max(U->GuardT, .7f); U->GuardK = .8f; } break;
 			default: break;
 		}
 	}

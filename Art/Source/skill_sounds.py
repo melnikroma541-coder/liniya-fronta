@@ -13,6 +13,9 @@ T = {
  'Valun_0': (-8, ('Valun_0.2', .06, 1.4)), 'Valun_1': (-9, ('Valun_1.2', 2.3, 1.9)), 'Valun_2': (-8.5, ('Valun_2.2', .72, .6)), 'Valun_2b': (-8, ('Valun_2b.1', 1.1, 1.2), ('SwingHeavy', 0, .6, .5, .1)), 'Valun_3': (-6.5, ('Valun_3.2', 1.05, 2.6), ('Slam', 0, 2, .7, 0)),
  'Nochnitsa_0': (-7.5, ('Nochnitsa_0.1', 1.55, .8)), 'Nochnitsa_1': (-9, ('Nochnitsa_1.2', .7, 1)), 'Nochnitsa_2': (-11.5, ('Nochnitsa_2.2', .54, 3.6)), 'Nochnitsa_3': (-8.5, ('Nochnitsa_3.1', 4.8, 6)),
  'Travnitsa_0': (-9, ('Travnitsa_0.2', 1.32, 1.8)), 'Travnitsa_1': (-10, ('Travnitsa_1.1', 1.97, .8)), 'Travnitsa_2': (-12, ('Travnitsa_2.5', .2, 1.6), ('Travnitsa_2b.5', .05, 1.2, .35, .2)), 'Travnitsa_2b': (-12, ('Travnitsa_2b.4', .02, 1.3)), 'Travnitsa_3': (-9.5, ('Travnitsa_3.5', 0, 1.8), ('Travnitsa_3.1', 8.8, 5, .3, .3)),
+ # the journey home, the fortress, items, a mark
+ 'Tele': (-11, ('Tele.1', .04, 1.9), ('Tele.2', .17, 1.9, .9, 1.1)), 'TeleDone': (-7, ('TeleDone.1', .09, 1.9)), 'Fort': (-8.5, ('Fort.2', .13, 4)), 'Blink': (-9, ('Blink.1', .1, .36)), 'Smoke': (-10, ('Smoke.1', .3, 1.2)), 'Amber': (-10, ('Amber.1', .24, 2.3)),
+ 'Drum': (-7.5, ('Drum.1', 0, 2.2)), 'Greed': (-10, ('Greed.1', .6, 1.8)), 'Sun': (-6.5, ('Sun.1', .22, 2.6)), 'Sands': (-10, ('Sands.1', 2.9, 2)), 'Revive': (-8, ('Revive.1', 1.22, 2.8)), 'Ping': (-12, ('Ping.1', 0, .9)),
 }
 def cut(take, at, d, g=1, place=0):
     f = f'{SRC}/{take}.mp3'

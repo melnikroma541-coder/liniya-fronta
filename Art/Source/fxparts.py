@@ -124,8 +124,8 @@ HAND = dict(Shield=shield_, Hammer=hammer_, Banner=banner_, Lantern=lantern_, Mo
 def hand(n):
     size, how = PROP[n]; o = HAND[n](); P = np.array([v.co for v in o.data.vertices]); o.data.transform(R('Z', 90)); P = np.array([v.co for v in o.data.vertices]); lo, hi = P.min(0), P.max(0); k = size/max(hi-lo); o.data.transform(S(k)@T(-(lo[0]+hi[0])/2, -(lo[1]+hi[1])/2, -((lo[2]+hi[2])/2 if how == 'c' else lo[2]))); o.name = o.data.name = 'SM_Fx'+n; return o
 # sculpted: height or width in metres, "c" hangs by its centre, "g" stands on the ground
-PROP = dict(Hook=(.85, 'c'), Boulder=(1.0, 'c'), Spikes=(1.15, 'g'), Roots=(1.15, 'g'), Flask=(.9, 'g'), Trap=(.95, 'g'), Bloom=(.85, 'g'), Owl=(1.0, 'g'), Wolf=(1.0, 'c'), Cloud=(4.0, 'c'), Skull=(.95, 'c'), Vines=(1.35, 'g'), Shrooms=(1.0, 'g'), Moon=(1.4, 'c'), Lantern=(.8, 'c'), Ward=(1.3, 'g'), Rune=(1.5, 'g'), Sapling=(2.8, 'g'), Bark=(.95, 'c'), Banner=(2.0, 'g'), Hammer=(1.25, 'c'), Shield=(1.15, 'c'), Feather=(1.05, 'g'))
-GLOW = dict(Boulder='ff9a20', Flask='b050ff', Bloom='ffc840', Wolf='80c0ff', Cloud='60b0ff', Skull='80ff30', Vines='80ff30', Moon='a070ff', Lantern='ffc040', Ward='ffb040', Rune='a0d8ff', Sapling='d0ff50', Bark='70ff50', Owl='ffb020')
+PROP = dict(Barrack=(3.7, 'g'), Hut=(3.7, 'g'), Fountain=(3.9, 'g'), Cart=(2.4, 'g'), Hook=(.85, 'c'), Boulder=(1.0, 'c'), Spikes=(1.15, 'g'), Roots=(1.15, 'g'), Flask=(.9, 'g'), Trap=(.95, 'g'), Bloom=(.85, 'g'), Owl=(1.0, 'g'), Wolf=(1.0, 'c'), Cloud=(4.0, 'c'), Skull=(.95, 'c'), Vines=(1.35, 'g'), Shrooms=(1.0, 'g'), Moon=(1.4, 'c'), Lantern=(.8, 'c'), Ward=(1.3, 'g'), Rune=(1.5, 'g'), Sapling=(2.8, 'g'), Bark=(.95, 'c'), Banner=(2.0, 'g'), Hammer=(1.25, 'c'), Shield=(1.15, 'c'), Feather=(1.05, 'g'))
+GLOW = dict(Fountain='30e8d8', Cart='ffc040', Barrack='ffb040', Hut='ffb040', Boulder='ff9a20', Flask='b050ff', Bloom='ffc840', Wolf='80c0ff', Cloud='60b0ff', Skull='80ff30', Vines='80ff30', Moon='a070ff', Lantern='ffc040', Ward='ffb040', Rune='a0d8ff', Sapling='d0ff50', Bark='70ff50', Owl='ffb020')
 def dress(o, src):
     """bake() reads a colour and a mask from the painted material"""
     me = o.data; me.uv_layers[0].name = 'src'; me.uv_layers.new(name='UVMap'); mt = me.materials[0]; nt = mt.node_tree; tx = [x for x in nt.nodes if x.type == 'TEX_IMAGE']; u = nt.nodes.new('ShaderNodeUVMap'); u.uv_map = 'src'
@@ -148,7 +148,7 @@ def prop(n):
     c = texels(o, dress(o, n)); near = paintmask(o, c, GLOW.get(n))
     for _ in range(2): o.data.materials.append(o.data.materials[0].copy())   # bake() rewires every slot, a shared one would come out black
     l = o.data.uv_layers['UVMap']; o.data.uv_layers.active = l; l.active_render = True
-    sculpt.unwrap(o, 0, lambda q: np.zeros(len(q), bool)); o.name = o.data.name = 'SM_Fx'+n; o['parts'] = ['Body']
+    sculpt.unwrap(o, 0, lambda q: np.zeros(len(q), bool)); uvd = np.empty(len(o.data.loops)*2, np.float32); o.data.uv_layers['UVMap'].data.foreach_get('uv', uvd); print('lost corners', n, int(np.isnan(uvd).sum())); o.data.uv_layers['UVMap'].data.foreach_set('uv', np.nan_to_num(uvd)); o.name = o.data.name = 'SM_Fx'+n; o['parts'] = ['Body']
     # bake() numbers slots Paint, Metal, Glow; every slot here is the same painted material
     idx = np.zeros(len(o.data.polygons), np.int32)
     if near is not None: idx[near] = 2; print('GLOW', n, int(near.sum()))

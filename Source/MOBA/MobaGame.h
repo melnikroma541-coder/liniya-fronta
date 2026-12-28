@@ -70,6 +70,11 @@ public:
 	UPROPERTY(Replicated) float NightT[2] = {0, 0}; UPROPERTY(Replicated) int32 Stock[2] = {2, 2}; float StockT[2] = {0, 0}; float RuneT = 120; UPROPERTY(Replicated) uint8 BotLevel = 1; int32 Ganks = 0; TArray<TWeakObjectPtr<class AMobaFx>> Bolts;
 	static FVector2D RuneAt(int32 I) { return FMobaMap::Snap(FMobaMap::Pit(I) * .52); }
 	void OnDeath(AMobaUnit* Dead, AMobaUnit* Killer);
+	/** the fortress button: all buildings of a side take no damage for 6 seconds, once in 5 minutes for the whole team */
+	bool Fort(ETeam T); UPROPERTY(Replicated) float FortT[2] = {0, 0}; UPROPERTY(Replicated) float FortCool[2] = {0, 0}; bool bFortWas[2] = {false, false}; void DrawFort(float Dt); float FortDraw = 0;
+	/** one caravan a side; Want: the lane asked for, 3 is "your choice"; Dead: seconds until a new one */
+	UPROPERTY(Replicated) TObjectPtr<AMobaUnit> Carts[2]; UPROPERTY(Replicated) uint8 CartWant[2] = {3, 3}; UPROPERTY(Replicated) float CartDead[2] = {0, 0}; void NewCart(int32 T);
+	int32 BarsDown(int32 T, int32 Lane) const;   // barracks a side has lost on a lane, -1 for all lanes
 	void Say(const FString& S);                     // host: to everyone
 	FString Big; float BigT = 0;                    // large words in the middle of the screen; a message that starts with "!" goes there too
 	void Hear(const FString& Raw) { FString S = Raw; if (S.RemoveFromStart(TEXT("!"))) { Big = S; BigT = 3; Ui(TEXT("Horn"), .4f); } Feed.Insert({S, Clock}, 0); if (Feed.Num() > 5) Feed.SetNum(5); }
@@ -129,7 +134,7 @@ private:
 	void Watch();   // notices changes worth a sound on this machine
 	TArray<FFxEvent> Outbox; EPhase WasPhase = EPhase::Select; int32 WasWave = 0;
 	UPROPERTY() TObjectPtr<AActor> TrophyActor;
-	float SightT = 0; TArray<float> Fog; TArray<uint8> FogPix; double LastTrophy = -99;
+	float SightT = 0; TArray<float> Fog, FogH; TArray<uint8> FogPix; double LastTrophy = -99;
 	int32 SiegeN = 0;
 	void TakeMapShot();
 	UPROPERTY() TObjectPtr<class ASceneCapture2D> MapEye; float MapT = 0; int32 MapN = 0; double LastAlarm = -99;
@@ -138,7 +143,7 @@ public:
 private:
 	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;   // loaded before the match, so that nothing stutters in a fight
 	void Birds(float Dt); float BirdT = 6; bool bFirstBlood = false; int32 Streak[10] = {}, Multi[10] = {}; float MultiT[10] = {};
-	void AutoTest(float Dt); void KitTest(float Dt); int32 KitN = -1; float KitT = 99; uint8 KitGot = 0; TObjectPtr<AMobaUnit> KitU[3];
+	void AutoTest(float Dt); void KitTest(float Dt); void RuleTest(); int32 KitN = -1; float KitT = 99; uint8 KitGot = 0; TObjectPtr<AMobaUnit> KitU[3];
 	TMap<FString, int32> Snapped; float SnapT = 0; FString SnapName;
 	double StartReal = 0; float Limit = 0; int32 Minute = 0, ShotN = 0; float NextShot = 0;
 };

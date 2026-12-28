@@ -14,11 +14,11 @@ AMobaUnit* AMobaUnit::HeroNear(const FVector& P, float R, bool bAlly) const
 	AMobaUnit* Best = nullptr; float D = R; for (AMobaUnit* U : Game()->Heroes) if (U && U->Alive() && (U->Team == Team) == bAlly && (bAlly || Game()->Sees(Team, U))) if (const float Q = FVector::Dist2D(P, U->GetActorLocation()); Q < D) { D = Q; Best = U; }
 	return Best;
 }
-void AMobaUnit::Heal(float X, bool bShow)
+void AMobaUnit::Heal(float X, bool bShow, AMobaUnit* By)
 {
-	if (!HasAuthority() || !Alive()) return; HP = FMath::Min(MaxHP, HP + X); if (bShow) { Game()->Tell(EFx::Heal, this); Game()->Burst(GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 9, 170, 10, .8f, 1.6f); }
+	if (!HasAuthority() || !Alive()) return; if (By && By != this) By->Healed += FMath::Min(X, MaxHP - HP); HP = FMath::Min(MaxHP, HP + X); if (bShow) { Game()->Tell(EFx::Heal, this); Game()->Burst(GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 9, 170, 10, .8f, 1.6f); }
 }
-bool AMobaUnit::Free() const { return ImmuneT <= 0 && !IsBuilding(); }
+bool AMobaUnit::Free() const { return ImmuneT <= 0 && StasisT <= 0 && WillT <= 0 && !IsBuilding() && Kind != EKind::Caravan; }
 void AMobaUnit::Slow(float T) { if (Free()) SlowT = FMath::Max(SlowT, T); }
 void AMobaUnit::Tie(float T) { if (Free()) RootT = FMath::Max(RootT, T); }
 void AMobaUnit::Mute(float T) { if (Free()) { SilenceT = FMath::Max(SilenceT, T); ChannelT = 0; } }
@@ -71,7 +71,7 @@ void AMobaUnit::Skill(int32 S, int32 Hit, float P, bool M)
 			else { AMobaUnit* U = HeroNear(Aim, 500, false); W->Sfx(TEXT("Lovchiy_3"), L); if (U) { W->Above(U, TEXT("Wolf"), 330, 1.1f, 8, TEXT("M_Soft"), Blood); W->Ring(U->GetActorLocation(), 130, Blood, .9f); if (bHost) { U->MarkT = 8; U->VulnT = 8; U->VulnK = .05f + .05f * Rk; U->Marker = this; } } else if (bHost) { Cool[3] = 3; Mana += A.Mana; } }
 			break;
 		case EKind::Lekar:
-			if (S == 0) { AMobaUnit* U = HeroNear(Aim, 380, true); if (!U) U = this; W->Sfx(TEXT("Lekar_0"), U->GetActorLocation()); W->Above(U, TEXT("Lantern"), 250, 1, 1.1f); W->Burst(U->GetActorLocation() + Up * 2.2f, Gold_, 14, 160, 9, .8f, .4f); W->Ring(U->GetActorLocation(), 110, Gold_, .6f); if (bHost) { U->Heal(100 * P); if (M) { AMobaUnit* V = nullptr; for (AMobaUnit* H : W->Heroes) if (H && H != U && H->Alive() && H->Team == Team && FVector::Dist2D(H->GetActorLocation(), U->GetActorLocation()) < 600 && (!V || H->HP / H->MaxHP < V->HP / V->MaxHP)) V = H; if (V) V->Heal(100 * P); } } }
+			if (S == 0) { AMobaUnit* U = HeroNear(Aim, 380, true); if (!U) U = this; W->Sfx(TEXT("Lekar_0"), U->GetActorLocation()); W->Above(U, TEXT("Lantern"), 250, 1, 1.1f); W->Burst(U->GetActorLocation() + Up * 2.2f, Gold_, 14, 160, 9, .8f, .4f); W->Ring(U->GetActorLocation(), 110, Gold_, .6f); if (bHost) { U->Heal(100 * P, true, this); if (M) { AMobaUnit* V = nullptr; for (AMobaUnit* H : W->Heroes) if (H && H != U && H->Alive() && H->Team == Team && FVector::Dist2D(H->GetActorLocation(), U->GetActorLocation()) < 600 && (!V || H->HP / H->MaxHP < V->HP / V->MaxHP)) V = H; if (V) V->Heal(100 * P, true, this); } } }
 			else if (S == 1) { W->Sfx(TEXT("Lekar_1"), Aim); W->Burst(Aim, FLinearColor(.6f, .2f, .9f), 26, 420, 13, .7f); Area(Aim, A.Radius, 80 * P); AMobaThing::Put(this, EThing::Flask, Aim, A.Radius, M ? 5 : 3); }
 			else if (S == 2) { AMobaUnit* U = HeroNear(Aim, 380, true); if (!U) U = this; W->Sfx(TEXT("Lekar_2"), U->GetActorLocation()); W->Orbit(U, TEXT("Leaf"), 8, 85, 90, .5f, 1.1f, 620, TEXT("M_Shot"), Leafy, 40); W->Ring(U->GetActorLocation(), 110, Leafy, .5f); W->Burst(U->GetActorLocation() + Up, Leafy, 12, 220, 9, .6f, 1.5f); if (bHost) { U->StunT = U->RootT = U->SilenceT = U->SlowT = U->WeakT = 0; U->Haste(3, .3f); if (M) U->ImmuneT = 2; } }
 			else { AMobaUnit* U = HeroNear(Aim, 420, true); if (!U) U = this; const float T = 2.5f + .5f * Rk; W->Sfx(TEXT("Lekar_3"), U->GetActorLocation()); W->Orbit(U, TEXT("Lantern"), 4, 120, 85, .7f, T, 110); W->Ring(U->GetActorLocation(), 150, Gold_, .9f, true); if (bHost) { U->DeathlessT = T; if (M) { TWeakObjectPtr<AMobaUnit> V = U; Later(T, [V](AMobaUnit*) { if (V.IsValid()) V->Heal(V->MaxHP * .3f); }); } } }

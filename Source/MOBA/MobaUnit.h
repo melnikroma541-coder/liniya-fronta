@@ -4,21 +4,24 @@
 class UAnimSequence; class USkeletalMeshComponent; class UStaticMeshComponent; class UMaterialInstanceDynamic; class AMobaGame;
 
 UENUM(BlueprintType) enum class ETeam : uint8 { Blue, Red, Neutral };
-UENUM(BlueprintType) enum class EKind : uint8 { Captain, Hunter, Gromnitsa, Lovchiy, Lekar, Rubaka, Top, Valun, Nochnitsa, Travnitsa, Sword, Mage, Shield, Archer, Banner, Sprout, Golem, Boss, Tower, Throne };
+UENUM(BlueprintType) enum class EKind : uint8 { Captain, Hunter, Gromnitsa, Lovchiy, Lekar, Rubaka, Top, Valun, Nochnitsa, Travnitsa, Sword, Mage, Shield, Archer, Banner, Sprout, Golem, Boss, Caravan, Tower, Throne, Barrack, Fountain };
 enum class EOrder : uint8 { None, Move, Attack };
 
-constexpr int32 HeroNum = 10, ItemNum = 18;
+constexpr int32 HeroNum = 10, ItemNum = 41, CrateNumMax = 4;
 /** roles: 0 carry, 1 middle, 2 tank, 3 support, 4 full support; also the hero's place in the team */
 int32 RoleOf(EKind K); const TCHAR* RoleName(int32 R);
 /** what a thrown thing does besides damage */
 enum EBoltTag : uint8 { TagNone, TagHook, TagSpark, TagStone, TagRoot };
-struct FItemDef { const TCHAR* Title; const TCHAR* Hint; int32 Cost; int32 A = -1, B = -1; float Dmg = 0, HP = 0, Armor = 0, Speed = 0, Haste = 0, Mana = 0, ManaReg = 0, Reg = 0, Amp = 0, Quick = 0, Steal = 0, Cool = 0; };
-const FItemDef& Item(int32 I);            // 0-4 used up, 5-11 simple, 12-17 combined
-const TArray<int32>& Build(int32 Part);   // what the shop advises and the bots buy
-struct FStats { float Dmg = 0, HP = 0, Armor = 0, Speed = 0, Haste = 0, Mana = 0, ManaReg = 0, Reg = 0, Amp = 0, Quick = 0, Steal = 0; };
+struct FItemDef { const TCHAR* Title; const TCHAR* Hint; int32 Cost; int32 A = -1, B = -1; float Dmg = 0, HP = 0, Armor = 0, Speed = 0, Haste = 0, Mana = 0, ManaReg = 0, Reg = 0, Amp = 0, Quick = 0, Steal = 0, Cool = 0, Resist = 0; };
+/** items the rules look for by name */
+enum EGood { Flask_, Brew_, WardStone, SeerStone, Smoke, Boots = 7, Maul = 12, Thorn, GolemHeart, StormStaff, WatchBoots, UnionFlag, Axe, Cloak, DarkStone, Reaper, Greed, Shroud, Cross, Cradle, WindStaff, Fang, MistCloak, Drum, Claw, Thunder, Crusher, Needle, Will, Spark2, Spikes_, IceHeart, SilentEye, SunStaff, Sands };
+const FItemDef& Item(int32 I);            // 0-4 used up, 5-11 and 18-20 simple, the rest combined
+inline bool IsUsedUp(int32 I) { return I < 5; } inline bool IsCombined(int32 I) { return (I >= 12 && I < 18) || I > 20; }
+const TArray<int32>& Build(int32 Part, int32 Style = 0);   // what the shop advises and the bots buy: three ways for every role
+struct FStats { float Dmg = 0, HP = 0, Armor = 0, Speed = 0, Haste = 0, Mana = 0, ManaReg = 0, Reg = 0, Amp = 0, Quick = 0, Steal = 0, Resist = 0; };
 
 /** moments of a fight that guests replay */
-enum class EFx : uint8 { Land, Exec, Swing, Start, Death, Stun, Level, Zap, Heal, Snap, Bloom };
+enum class EFx : uint8 { Land, Exec, Swing, Start, Death, Stun, Level, Zap, Heal, Snap, Bloom, Item, Miss, Crit };
 USTRUCT() struct FFxEvent
 {
 	GENERATED_BODY()
@@ -74,6 +77,9 @@ public:
 	void OrderMove(const FVector& P);
 	void OrderAttack(AMobaUnit* U);
 	void OrderStop();
+	void OrderSweep(const FVector& P);  // go there and fight everyone on the way
+	bool Teleport(const FVector& P);    // to the own building nearest to P
+	bool Buyout(); float BuyoutCost() const { return 150 + Level * 40; }
 	bool Cast(int32 Slot, FVector Aim);
 	bool BuyWave(int32 Slot);          // 0 shield, 1 archer, 2 banner
 
@@ -101,11 +107,14 @@ public:
 	bool IsHero() const { return Kind <= EKind::Travnitsa; }
 	bool IsBuilding() const { return Kind >= EKind::Tower; }
 	bool IsMonster() const { return Kind >= EKind::Sprout && Kind <= EKind::Boss; }
-	bool IsCreep() const { return !IsHero() && !IsBuilding() && !IsMonster(); }
+	bool IsCreep() const { return !IsHero() && !IsBuilding() && !IsMonster() && Kind != EKind::Caravan; }
+	void AlwaysMove();           // keeps its pose fresh even off screen: the portrait films it
+	bool Solid() const { return Kind >= EKind::Caravan; }   // a plain model without a skeleton
 	bool HasTrophy() const;
 	FVector2D Spot() const { return FVector2D(GetActorLocation()); }
 	bool Alive() const { return HP > 0; }
-	bool Vulnerable() const;
+	bool Vulnerable() const;      // its turn has come: whatever stands before it has fallen
+	bool Exposed() const;         // and enemy creeps are near: without them walls take no damage
 	bool CanDeny(const AMobaUnit* U) const { return U->Team == Team && U->IsCreep() && U->HP < U->MaxHP * .5f; }
 	float Gap(const AMobaUnit* U) const;   // edge to edge distance
 	float Damage() const;
@@ -114,11 +123,15 @@ public:
 	float WaveCost(int32 Slot) const;
 	// bag: six slots, 0 is empty, otherwise item + 1
 	UPROPERTY(ReplicatedUsing = OnRep_Bag) uint8 Bag[6] = {0, 0, 0, 0, 0, 0}; UPROPERTY(Replicated) uint8 Num[6] = {0, 0, 0, 0, 0, 0}; UPROPERTY(Replicated) float BagCool[6] = {0, 0, 0, 0, 0, 0}; UFUNCTION() void OnRep_Bag();
-	FStats St; void Recalc(); int32 Find(int32 Item) const; bool AtHome() const; int32 Price(int32 Item, TArray<int32>* Used = nullptr) const; const TCHAR* Refuse(int32 Item) const;
+	FStats St; void Recalc(); int32 Find(int32 Item) const; bool AtHome() const; int32 Price(int32 Item, TArray<int32>* Used = nullptr) const; int32 Reserved() const; bool Receive(int32 Crate);
+	/** goods bought far from home: they wait at the base, then ride with the caravan. On: already on board; Use: which parts from the bag they need */
+	UPROPERTY(Replicated) uint8 Crate[4] = {0, 0, 0, 0}; UPROPERTY(Replicated) uint8 CrateNum[4] = {0, 0, 0, 0}; UPROPERTY(Replicated) uint8 CrateOn[4] = {0, 0, 0, 0}; UPROPERTY(Replicated) uint8 CrateUse[4] = {0, 0, 0, 0};
+	void ShowItem(int32 Item, const FVector& P); int32 Style = 0; bool BotItems(AMobaUnit* Foe, float FoeD, float Hp, int32 Pals, int32 Rivals);
+	const TCHAR* Refuse(int32 Item) const;
 	bool Buy(int32 Item); bool Sell(int32 Slot); void Swap(int32 A, int32 B); bool Use(int32 Slot, FVector Aim);
 	// fight, shared by skills, items and things on the ground
 	void Area(const FVector& P, float R, float Dmg, float StunTime = 0, float SlowTime = 0);
-	void Heal(float X, bool bShow = true); void Slow(float T); void Tie(float T); void Mute(float T); void Haste(float T, float K); void Pull(const FVector& To, float T); void Curse(AMobaUnit* From, float T, float K); void TakeRune(uint8 Sub);
+	void Heal(float X, bool bShow = true, AMobaUnit* By = nullptr); void Slow(float T); void Tie(float T); void Mute(float T); void Haste(float T, float K); void Pull(const FVector& To, float T); void Curse(AMobaUnit* From, float T, float K); void TakeRune(uint8 Sub);
 	void BoltHit(AMobaUnit* U, uint8 Tag, float Dmg); bool Free() const; AMobaUnit* HeroNear(const FVector& P, float R, bool bAlly) const;
 	UPROPERTY(Replicated) uint8 Part = 0; UPROPERTY(Replicated) float Shield = 0; float Earned = 0;
 	FVector Home() const;
@@ -129,11 +142,14 @@ public:
 	UPROPERTY(Replicated) float Cool[4] = {0, 0, 0, 0};
 	UPROPERTY(Replicated) float RespawnT = 0;
 	UPROPERTY(Replicated) FString Who;            // name of the person, empty for bots
-	UPROPERTY(Replicated) uint16 Flags = 0;       // see FlagList in the .cpp
+	UPROPERTY(Replicated) uint32 Flags = 0;       // see FlagList in the .cpp
 	UPROPERTY(ReplicatedUsing = OnRep_Pose) FPose Pose;
 	UFUNCTION() void OnRep_HP(float Old); UFUNCTION() void OnRep_Level(int32 Old); UFUNCTION() void OnRep_Pose(const FPose& Old);
+	UPROPERTY(Replicated) float TpCool = 0; UPROPERTY(Replicated) float BuyT = 0; UPROPERTY(Replicated) float Vet = 1;   // Vet: how much stronger than its kind
+	UPROPERTY(Replicated) float Dealt = 0; UPROPERTY(Replicated) float Healed = 0; UPROPERTY(Replicated) float Razed = 0;
+	float StasisT = 0, WillT = 0, SpikeT = 0, RustT = 0, ChillT = 0, HurtT = 0; bool bTele = false; FVector SweepTo = FVector::ZeroVector; bool bSweep = false; uint8 CartGo = 0; float CartT = 6;
 	float StunT = 0, SlowT = 0, GuardT = 0, FuryT = 0, AuraT = 0, RootT = 0, SilenceT = 0, WeakT = 0, VulnT = 0, HideT = 0, HasteT = 0, ShieldT = 0, EvadeT = 0, DeathlessT = 0, RageT = 0, MarkT = 0, SeerT = 0, RegenT = 0, BrewT = 0, ImmuneT = 0, BleedT = 0, PullT = 0, ChannelT = 0, CurseT = 0;
-	float VulnK = 0, GuardK = .5f, HasteK = 0, BleedDps = 0, Boost = 1, LastSeenT[2] = {0, 0}; int32 BleedHits = 0, Cell = -1; bool bNightHit = false, bBarkBurst = false; FVector PullV = FVector::ZeroVector, TeleTo = FVector::ZeroVector; TWeakObjectPtr<AMobaUnit> Bleeder, Marker, Curser, Grabbed;
+	float VulnK = 0, GuardK = .5f, HasteK = 0, BleedDps = 0, Boost = 1, LastSeenT[2] = {0, 0}; int32 BleedHits = 0, Cell = -1; bool bNightHit = false, bBarkBurst = false; FVector PullV = FVector::ZeroVector; UPROPERTY(Replicated) FVector_NetQuantize TeleTo = FVector::ZeroVector; TWeakObjectPtr<AMobaUnit> Bleeder, Marker, Curser, Grabbed;
 	float Ghost = 1;   // health bar trail
 	double LastCry = -9;
 	bool Seen[2] = {true, true};
@@ -153,7 +169,8 @@ private:
 	struct FSpot { double T; FVector2D P; float Yaw; }; TArray<FSpot> Past;
 	void SetupLook();
 	void ThinkCreep();
-	void ThinkTower();
+	void ThinkTower(); void ThinkFountain(); void ThinkCaravan(); void DrawTele(float Dt); void Strike(AMobaUnit* U, float& X, bool bCrit);
+	float Rise = 0, TeleDraw = 0, AuraBeat = 0, SweepT = 0; bool bWasTele = false; int32 Blows = 0;
 	void ThinkMonster();
 	void ThinkBot(float Dt);
 	void StartAttack(AMobaUnit* U);

@@ -141,9 +141,9 @@ def out(o):
     bpy.ops.export_scene.fbx(filepath=f'{NAT}/{o.name}.fbx', use_selection=True, object_types={'MESH'}, mesh_smooth_type='FACE', use_triangles=True, path_mode='STRIP', bake_anim=False, colors_type='LINEAR')
 def ground():
     """the whole terrain, from Tools/map_layout.py"""
-    z = np.load(NAT+'/height.npy'); m = z.shape[0]; ax = np.linspace(-82, 82, m); X, Y = np.meshgrid(ax, ax); me = bpy.data.meshes.new('SM_Ground')
+    z = np.load(NAT+'/height.npy'); m = z.shape[0]; ax = np.linspace(-91, 91, m); X, Y = np.meshgrid(ax, ax); me = bpy.data.meshes.new('SM_Ground')
     v = np.stack((X, -Y, z/100), -1).reshape(-1, 3); i = np.arange(m*m).reshape(m, m); f = np.stack((i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]), -1).reshape(-1, 4)   # Unreal's Y runs opposite to Blender's
-    me.from_pydata(v.tolist(), [], f.tolist()); me.polygons.foreach_set('use_smooth', [True]*len(me.polygons)); uv = me.uv_layers.new(name='UV'); li = np.empty(len(me.loops), 'i'); me.loops.foreach_get('vertex_index', li); uv.data.foreach_set('uv', np.stack((X.ravel()/164+.5, .5-Y.ravel()/164), -1)[li].astype('f').ravel()); me.materials.append(bpy.data.materials.new('Ground')); me.update()
+    me.from_pydata(v.tolist(), [], f.tolist()); me.polygons.foreach_set('use_smooth', [True]*len(me.polygons)); uv = me.uv_layers.new(name='UV'); li = np.empty(len(me.loops), 'i'); me.loops.foreach_get('vertex_index', li); uv.data.foreach_set('uv', np.stack((X.ravel()/182+.5, .5-Y.ravel()/182), -1)[li].astype('f').ravel()); me.materials.append(bpy.data.materials.new('Ground')); me.update()
     o = bpy.data.objects.new('SM_Ground', me); bpy.context.scene.collection.objects.link(o); assert me.polygons[0].normal.z > 0; print('NATURE ground', len(me.polygons)*2, 'tris'); return o
 if os.environ.get('ONLY') == 'ground': reset(); out(ground()); raise SystemExit
 if __name__ == '__main__':

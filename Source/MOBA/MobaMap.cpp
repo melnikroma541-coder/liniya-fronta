@@ -7,7 +7,7 @@ float FMobaMap::Sample(const unsigned char* G, double X, double Y)
 	return FMath::Lerp(FMath::Lerp(float(G[J * MapData::N + I]), float(G[J * MapData::N + I + 1]), A), FMath::Lerp(float(G[J * MapData::N + MapData::N + I]), float(G[J * MapData::N + MapData::N + I + 1]), A), B);
 }
 bool FMobaMap::Walk(const FVector2D& P) { return FMath::Abs(P.X) < Half - 60 && FMath::Abs(P.Y) < Half - 60 && Sample(MapData::Walk, P.X, P.Y) >= .5f; }
-float FMobaMap::Height(double X, double Y) { return Sample(MapData::Hgt, X, Y) + MapData::HMin; }
+float FMobaMap::Height(double X, double Y) { return Sample(MapData::Hgt, X, Y) * 2 + MapData::HMin; }
 float FMobaMap::Dirt(double X, double Y) { return Sample(MapData::Dirt, X, Y) / 255; }
 bool FMobaMap::Clear(const FVector2D& A, const FVector2D& B)
 {

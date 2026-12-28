@@ -119,7 +119,7 @@ def materials():
     c = node(m, E.MaterialExpressionVectorParameter, parameter_name='Color', default_value=E.LinearColor(1, 1, 1, 1)); MEL.connect_material_property(custom(m, 'return c*2.5;', F3, c=(c, '')), '', P.MP_EMISSIVE_COLOR); finish(m)
 
     m = new('M_Ground'); W = lambda: (node(m, E.MaterialExpressionWorldPosition), '')
-    MASKS = """float2 p=w.xy; float4 v1=Texture2DSample(V,VSampler,p/2300), v2=Texture2DSample(V,VSampler,p/610+.37); float3 sp=Texture2DSample(M,MSampler,p/16400+.5).rgb;
+    MASKS = """float2 p=w.xy; float4 v1=Texture2DSample(V,VSampler,p/2300), v2=Texture2DSample(V,VSampler,p/610+.37); float3 sp=Texture2DSample(M,MSampler,p/18200+.5).rgb;
 float path=saturate((sp.r-.5)*1.9+.5+(v2.r-.5)*.5), river=saturate((sp.g-.5)*2.2+.5+(v2.r-.5)*.4), bases=saturate((sp.b-.5)*2.4+.5+(v2.r-.5)*.5); path=max(path,river);
 float2 ud=p/420, us=p/360, ub=p/560; float wet=max(river*smoothstep(-22,-48,w.z), path*(1-bases)*smoothstep(.62,.78,v1.r*.65+v2.r*.4)); """
     I = lambda **k: dict(w=W(), V=tobj(m, T+'Vary', linear=True), M=tobj(m, T+'Splat', linear=True), **k)
@@ -135,7 +135,7 @@ float hb=smoothstep(.3,.6,bases*1.3-.25+(b.a-.5)*.4); return lerp(c,b.rgb*(.7+.6
     # fog of war: darkens and greys what the player's side cannot see
     m = new('M_Fog', material_domain=E.MaterialDomain.MD_POST_PROCESS); m.set_editor_property('blendable_location', E.BlendableLocation.BL_SCENE_COLOR_AFTER_DOF)
     sc = node(m, E.MaterialExpressionSceneTexture, scene_texture_id=E.SceneTextureId.PPI_POST_PROCESS_INPUT0); fg = node(m, E.MaterialExpressionTextureObjectParameter, parameter_name='Fog', texture=E.load_asset(T+'Vary')); fg.set_editor_property('sampler_type', E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-    em = custom(m, 'float2 u=w.xy/13200+.5; float h=Texture2DSampleLevel(G,GSampler,saturate(u),0).a*o; float g=dot(c.rgb,float3(.3,.6,.1)); return lerp(c.rgb, lerp(c.rgb,g.xxx,.55)*float3(.30,.35,.42), h);', F3, c=(sc, 'Color'), w=W(), G=(fg, ''), o=(scalar(m, 'On', 1), '')); assert MEL.connect_material_property(em, '', P.MP_EMISSIVE_COLOR); finish(m)
+    em = custom(m, 'float2 u=w.xy/15000+.5; float h=Texture2DSampleLevel(G,GSampler,saturate(u),0).a*o; float g=dot(c.rgb,float3(.3,.6,.1)); return lerp(c.rgb, lerp(c.rgb,g.xxx,.55)*float3(.30,.35,.42), h);', F3, c=(sc, 'Color'), w=W(), G=(fg, ''), o=(scalar(m, 'On', 1), '')); assert MEL.connect_material_property(em, '', P.MP_EMISSIVE_COLOR); finish(m)
 
 def ui(kind, skel=None):
     u = E.FbxImportUI(); u.automated_import_should_detect_type = False; u.import_materials = u.import_textures = False
@@ -254,6 +254,13 @@ def icons(*only):
             k += 1; a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_EDITOR_ICON); a.set_editor_property('mip_gen_settings', E.TextureMipGenSettings.TMGS_NO_MIPMAPS); a.set_editor_property('lod_group', E.TextureGroup.TEXTUREGROUP_UI); a.set_editor_property('never_stream', True); EAL.save_loaded_asset(a)
     log('icons', k)
 
+def ground():
+    """new terrain and its colour map after Tools/map_layout.py and nature.py ONLY=ground"""
+    m = [a for a in imp(ROOT+'Art/Nature/SM_Ground.fbx', '/Game/Models/Nature', ui('sm')) if isinstance(a, E.StaticMesh)][0]; sl = []
+    for q in m.static_materials: q.material_interface = E.load_asset('/Game/Materials/M_Ground'); sl.append(q)
+    m.set_editor_property('static_materials', sl); EAL.save_loaded_asset(m)
+    for a in imp(ROOT+'Art/Textures/Tile/Splat.png', '/Game/Textures/Tile'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
+    log('ground')
 def level():
     les = E.get_editor_subsystem(E.LevelEditorSubsystem); eas = E.get_editor_subsystem(E.EditorActorSubsystem); path = '/Game/Maps/Lane'
     if os.path.exists(ROOT+'Content/Maps/Lane.umap'):
@@ -267,7 +274,7 @@ def level():
     def mesh(p, x, y, z, yaw, s, folder):
         a = spawn(E.StaticMeshActor, x, y, z, (0, 0, yaw), folder=folder); c = a.static_mesh_component; c.set_static_mesh(E.load_asset(p)); a.set_actor_scale3d(E.Vector(*(s if isinstance(s, tuple) else (s, s, s)))); c.set_collision_enabled(E.CollisionEnabled.NO_COLLISION); return a
     LAY = json.load(open(ROOT+'Art/Nature/layout.json')); M = '/Game/Models/Nature/SM_'; STAT = E.ShadowCacheInvalidationBehavior.STATIC
-    mesh(M+'Ground', 0, 0, 0, 0, 1, 'World').set_actor_label('Ground'); w = mesh('/Engine/BasicShapes/Plane', 0, 0, -34, 0, (164, 164, 1), 'World'); w.static_mesh_component.set_material(0, E.load_asset('/Game/Materials/M_Water')); w.static_mesh_component.set_editor_property('cast_shadow', False); w.set_actor_label('Water')
+    mesh(M+'Ground', 0, 0, 0, 0, 1, 'World').set_actor_label('Ground'); w = mesh('/Engine/BasicShapes/Plane', 0, 0, -34, 0, (182, 182, 1), 'World'); w.static_mesh_component.set_material(0, E.load_asset('/Game/Materials/M_Water')); w.static_mesh_component.set_editor_property('cast_shadow', False); w.set_actor_label('Water')
     s = spawn(E.DirectionalLight, 0, 0, 900, (0, -56, -40), 'Sun'); c = s.light_component; c.set_mobility(E.ComponentMobility.MOVABLE); c.set_editor_property('intensity', 6.6); c.set_editor_property('light_source_angle', 1.0); c.set_editor_property('volumetric_scattering_intensity', 1.6); c.set_editor_property('light_color', E.Color(r=255, g=226, b=188)); c.set_editor_property('dynamic_shadow_distance_movable_light', 5500); c.set_editor_property('atmosphere_sun_light', True)
     spawn(E.SkyAtmosphere, label='Sky'); k = spawn(E.SkyLight, 0, 0, 600, label='SkyLight').light_component; k.set_mobility(E.ComponentMobility.MOVABLE); k.set_editor_property('real_time_capture', True); k.set_editor_property('intensity', 5.2)
     fog = spawn(E.ExponentialHeightFog, 0, 0, -50, label='Fog').component; fog.set_editor_property('fog_density', .012); fog.set_editor_property('fog_height_falloff', .35); fog.set_editor_property('enable_volumetric_fog', True); fog.set_editor_property('volumetric_fog_extinction_scale', 1.4)
@@ -276,15 +283,15 @@ def level():
     pp.set_editor_property('settings', st); spawn(E.PlayerStart, -5200, 5200, 200, label='Start')
     U = E.load_class(None, '/Script/MOBA.MobaUnit')
     for b in LAY['buildings']:
-        a = eas.spawn_actor_from_class(U, E.Vector(b['x'], b['y'], b['z']), E.Rotator(yaw=b['yaw'])); throne = b['lane'] < 0
-        for k, v in dict(kind=E.Kind.THRONE if throne else E.Kind.TOWER, team=[E.Team.BLUE, E.Team.RED][b['team']], tier=b['tier'], lane=b['lane']).items(): a.set_editor_property(k, v)
-        a.set_folder_path('Buildings'); a.set_actor_label(['Blue', 'Red'][b['team']]+('_Throne' if throne else f"_{['Top', 'Mid', 'Bot'][b['lane']]}{b['tier']+1}"))
+        a = eas.spawn_actor_from_class(U, E.Vector(b['x'], b['y'], b['z']), E.Rotator(yaw=b['yaw'])); kd = {'Tower': E.Kind.TOWER, 'Throne': E.Kind.THRONE, 'Barrack': E.Kind.BARRACK, 'Fountain': E.Kind.FOUNTAIN}[b['kind']]
+        for k, v in dict(kind=kd, team=[E.Team.BLUE, E.Team.RED][b['team']], tier=b['tier'], lane=b['lane']).items(): a.set_editor_property(k, v)
+        a.set_folder_path('Buildings'); a.set_actor_label(['Blue', 'Red'][b['team']]+f"_{b['kind']}_{['Top', 'Mid', 'Bot', 'Base'][b['lane']]}{b['tier']+1}")
     r = random.Random(4)
     for x, y, z, kind, k, yaw in LAY['trees']:
         a = mesh(M+(r.choice(('TreeA', 'TreeB', 'TreeC')) if kind == 'Tree' else r.choice(('BushA', 'BushB'))), x, y, z, yaw, k, 'Trees'); a.static_mesh_component.set_editor_property('shadow_cache_invalidation_behavior', STAT)
     for x, y, z, kind, k, yaw in LAY['rocks']: mesh(M+('Rock', 'RockB', 'RockB', 'Stump')[kind if z > -30 else kind % 3], x, y, z, yaw, k, 'Decor')
-    for i in range(44):   # cliffs close the horizon
-        t = i/44*4; s_, q = int(t), (t % 1)*2-1; x, y = [(q, -1), (1, q), (-q, 1), (-1, -q)][s_]; mesh(M+r.choice(('CliffA', 'CliffB')), x*7750, y*7750, 40 if y < .9 else -220, [0, 90, 180, 270][s_]+r.uniform(-10, 10), r.uniform(1.2, 1.7) if y < .9 else 1.0, 'Decor')
+    for i in range(50):   # cliffs close the horizon
+        t = i/50*4; s_, q = int(t), (t % 1)*2-1; x, y = [(q, -1), (1, q), (-q, 1), (-1, -q)][s_]; mesh(M+r.choice(('CliffA', 'CliffB')), x*8650, y*8650, 40 if y < .9 else -220, [0, 90, 180, 270][s_]+r.uniform(-10, 10), r.uniform(1.2, 1.7) if y < .9 else 1.0, 'Decor')
     eas.spawn_actor_from_class(E.load_class(None, '/Script/MOBA.MobaFoliage'), E.Vector(0, 0, 0)).set_actor_label('Grass')
     assert les.save_current_level(); log('level saved')
 if __name__ == '__main__':
