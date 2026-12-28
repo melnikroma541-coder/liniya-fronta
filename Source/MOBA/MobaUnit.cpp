@@ -60,12 +60,14 @@ void AMobaUnit::SetupLook()
 	const FString N = Def(Kind).Asset; UMeshComponent* C = Body; Mats.Reset();
 	if (IsBuilding()) { Shell->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Models/Static/%s.%s"), *N, *N))); C = Shell; }
 	else Body->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Models/%s/SK_%s.SK_%s"), *N, *N, *N)));
+	C->EmptyOverrideMaterials();   // a guest builds the unit before its kind arrives: drop the look of the default kind
 	for (int32 i = 0; i < C->GetNumMaterials(); ++i)
 		if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(i))
 		{
 			M->SetScalarParameterValue("TeamAmt", Team == ETeam::Red && Kind != EKind::Hunter ? 1 : 0); M->SetScalarParameterValue("TeamLeaf", Team == ETeam::Red && Kind == EKind::Hunter ? 1 : 0); Mats.Add(M);
 		}
 }
+bool AMobaUnit::Wears() const { FString N = Def(Kind).Asset; N.RemoveFromStart(TEXT("SM_")); for (const auto& M : Mats) if (!M || !M->Parent || !M->Parent->GetName().StartsWith(TEXT("MI_") + N)) return false; return Mats.Num() > 0; }
 void AMobaUnit::OnConstruction(const FTransform& X) { Super::OnConstruction(X); SetupLook(); }
 void AMobaUnit::BeginPlay()
 {
@@ -84,7 +86,7 @@ void AMobaUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(AMobaUnit, Kind, COND_InitialOnly); DOREPLIFETIME_CONDITION(AMobaUnit, Team, COND_InitialOnly); DOREPLIFETIME_CONDITION(AMobaUnit, Lane, COND_InitialOnly); DOREPLIFETIME_CONDITION(AMobaUnit, Tier, COND_InitialOnly);
 	DOREPLIFETIME(AMobaUnit, HP); DOREPLIFETIME(AMobaUnit, MaxHP); DOREPLIFETIME(AMobaUnit, Mana); DOREPLIFETIME(AMobaUnit, MaxMana); DOREPLIFETIME(AMobaUnit, Gold); DOREPLIFETIME(AMobaUnit, XP); DOREPLIFETIME(AMobaUnit, Level); DOREPLIFETIME(AMobaUnit, Kills); DOREPLIFETIME(AMobaUnit, Deaths); DOREPLIFETIME(AMobaUnit, LastHits); DOREPLIFETIME(AMobaUnit, Denies);
-	DOREPLIFETIME(AMobaUnit, Items); DOREPLIFETIME(AMobaUnit, Cool); DOREPLIFETIME(AMobaUnit, RespawnT); DOREPLIFETIME(AMobaUnit, Who); DOREPLIFETIME(AMobaUnit, Flags); DOREPLIFETIME(AMobaUnit, Pose); DOREPLIFETIME(AMobaUnit, bBot);
+	DOREPLIFETIME(AMobaUnit, Ranks); DOREPLIFETIME(AMobaUnit, Points); DOREPLIFETIME(AMobaUnit, Items); DOREPLIFETIME(AMobaUnit, Cool); DOREPLIFETIME(AMobaUnit, RespawnT); DOREPLIFETIME(AMobaUnit, Who); DOREPLIFETIME(AMobaUnit, Flags); DOREPLIFETIME(AMobaUnit, Pose); DOREPLIFETIME(AMobaUnit, bBot);
 }
 void AMobaUnit::OnRep_HP(float Old) { if (HP < Old - .5f) { FlashT = .12f; PunchT = .16f; LastHitT = GetWorld()->GetTimeSeconds(); } if (HP > 0 && Old <= 0) { DeadT = 0; Ghost = 1; Past.Reset(); } if (HP <= 0 && Old > 0 && IsBuilding()) if (AMobaGame* G = Game()) G->ShowDeath(this); }
 void AMobaUnit::OnRep_Level(int32 Old) { if (Level > Old && IsHero() && HasActorBegunPlay()) Grown(Old); }
@@ -122,13 +124,34 @@ void AMobaUnit::Replay(const FFxEvent& E)
 void AMobaUnit::Grown(int32 Old)
 {
 	AMobaGame* G = Game(); if (!G) return;
-	for (int32 L = Old + 1; L <= FMath::Min(Level, 15); ++L)
-	{
-		GrownSlot = Growth[L - 1]; GrownT = GetWorld()->GetTimeSeconds(); if (this != G->Me()) continue; const int32 R = RankAt(L, GrownSlot); const TCHAR* N = Ability(Kind, GrownSlot).Title;
-		G->Hear(R == 1 ? FString::Printf(TEXT("Новый навык: %s"), N) : R == MaxRank(GrownSlot) ? FString::Printf(TEXT("Мастерство! %s: %s"), N, Ability(Kind, GrownSlot).Master) : FString::Printf(TEXT("%s: ранг %d"), N, R));
-	}
+	if (this == G->Me() && !bBot) G->Hear(FString::Printf(TEXT("Уровень %d: выбери, что прокачать"), Level));
 	G->Ring(GetActorLocation(), 150, FLinearColor(1, .9f, .3f), .7f); G->Sfx(TEXT("LevelUp"), GetActorLocation(), .7f, 0);
 	if (AMobaFx* B = G->Effect(5, GetActorLocation() + FVector(0, 0, 210), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("M_Soft"), FLinearColor(1, .8f, .25f), FVector(1.3f, 1.3f, 4.2f), .9f)) B->From = this;
+}
+void AMobaUnit::OnRep_Ranks()
+{
+	AMobaGame* G = Game(); if (!G) return;
+	for (int32 S = 0; S < 5; ++S)
+	{
+		if (Told[S] == Ranks[S]) continue; Told[S] = Ranks[S]; GrownSlot = S; GrownT = GetWorld()->GetTimeSeconds(); if (this != G->Me()) continue;
+		if (S == 4) { G->Hear(FString::Printf(TEXT("Закалка %d: больше здоровья и урона"), Ranks[S])); continue; }
+		const TCHAR* N = Ability(Kind, S).Title; G->Hear(Ranks[S] == 1 ? FString::Printf(TEXT("Новый навык: %s"), N) : Master(S) ? FString::Printf(TEXT("Мастерство! %s: %s"), N, Ability(Kind, S).Master) : FString::Printf(TEXT("%s: ранг %d"), N, Ranks[S]));
+	}
+}
+bool AMobaUnit::Learn(int32 S)
+{
+	if (!HasAuthority() || !IsHero() || !CanLearn(S)) return false;
+	--Points; ++Ranks[S]; if (S == 4) { MaxHP += 80; if (Alive()) HP += 80; } OnRep_Ranks(); return true;
+}
+void AMobaUnit::LearnAll()
+{
+	while (Points > 0)
+	{
+		int32 Seen_[5] = {0, 0, 0, 0, 0}, Next = -1;
+		for (int32 S : Growth) if (++Seen_[S] > Ranks[S] && CanLearn(S)) { Next = S; break; }
+		for (int32 S = 4; Next < 0 && S >= 0; --S) if (CanLearn(S)) Next = S;
+		if (!Learn(Next)) return;
+	}
 }
 void AMobaUnit::Steps(float Dt)
 {
@@ -142,7 +165,7 @@ void AMobaUnit::Anim(const TCHAR* Name, bool bLoop, float Rate)
 	if (UMobaAnim* Inst = ::Cast<UMobaAnim>(Body->GetAnimInstance())) Inst->Play(S, bLoop, Rate);
 }
 float AMobaUnit::Gap(const AMobaUnit* U) const { return FVector::Dist2D(GetActorLocation(), U->GetActorLocation()) - Def(Kind).Radius - Def(U->Kind).Radius; }
-float AMobaUnit::Damage() const { const FUnitDef& D = Def(Kind); return (D.Dmg + D.DmgLvl * (Level - 1) + Items[0] * 14) * (FuryT > 0 ? 1.35f : 1) * (HasTrophy() ? 1.25f : 1) * (AuraT > 0 ? 1.3f : 1) * (IsCreep() && Game() ? Game()->Might[int32(Team)] : 1); }
+float AMobaUnit::Damage() const { const FUnitDef& D = Def(Kind); return (D.Dmg + D.DmgLvl * (Level - 1) + Items[0] * 14 + Ranks[4] * 12) * (FuryT > 0 ? 1.35f : 1) * (HasTrophy() ? 1.25f : 1) * (AuraT > 0 ? 1.3f : 1) * (IsCreep() && Game() ? Game()->Might[int32(Team)] : 1); }
 float AMobaUnit::CoolTime(int32 S) const { return Ability(Kind, S).Cooldown * (1 - .08f * FMath::Max(0, Rank(S) - 1)); }
 bool AMobaUnit::HasTrophy() const { const AMobaGame* G = IsHero() ? Game() : nullptr; return G && G->TrophyOwner == this; }
 FVector AMobaUnit::Home() const { return FMobaMap::Ground(FMobaMap::Home(Side())); }
@@ -307,7 +330,7 @@ void AMobaUnit::AddXP(float X)
 	XP += X;
 	while (Level < MaxLevel && XP >= NeedXP(Level))
 	{
-		XP -= NeedXP(Level); ++Level; const float H = Def(Kind).HPLvl; MaxHP += H; MaxMana += 28;
+		XP -= NeedXP(Level); ++Level; ++Points; const float H = Def(Kind).HPLvl; MaxHP += H; MaxMana += 28;
 		if (Alive()) { HP += H; Mana += 28; } Grown(Level - 1);
 	}
 }

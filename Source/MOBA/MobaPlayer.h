@@ -38,6 +38,7 @@ public:
 	UFUNCTION(Server, Reliable) void S_Stop();
 	UFUNCTION(Server, Reliable) void S_Cast(uint8 Slot, FVector_NetQuantize P);
 	UFUNCTION(Server, Reliable) void S_Buy(uint8 What);
+	UFUNCTION(Server, Reliable) void S_Learn(uint8 Slot);
 	UFUNCTION(Server, Reliable) void S_Seat(uint8 Hero, uint8 Side);
 	UFUNCTION(Server, Reliable) void S_Start();
 	UFUNCTION(Server, Unreliable) void S_Eye(FVector_NetQuantize P);

@@ -74,11 +74,17 @@ public:
 	void Stun(float T);
 
 	/** Skills open and grow by themselves, in turn: each arrives with two quick ranks, then they take turns; the last rank is mastery */
-	static constexpr int32 Growth[15] = {0, 0, 1, 1, 2, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3};
-	static int32 RankAt(int32 Lvl, int32 S) { int32 R = 0; for (int32 i = 0; i < 15 && i < Lvl; ++i) R += Growth[i] == S; return R; }
-	static int32 MaxRank(int32 S) { return S == 3 ? 3 : 4; }
-	static int32 NextLevel(int32 Lvl, int32 S) { for (int32 i = Lvl; i < 15; ++i) if (Growth[i] == S) return i + 1; return 0; }   // 0: nothing more to come
-	int32 Rank(int32 S) const { return RankAt(Level, S); }
+	// a point per level: skills 0-3, and 4 is tempering (health and damage) for the points left over
+	static constexpr int32 Growth[15] = {0, 1, 0, 1, 0, 2, 3, 0, 1, 1, 3, 2, 2, 2, 3};   // the order bots learn in
+	static int32 MaxRank(int32 S) { return S > 2 ? 3 : 4; }
+	static int32 LevelFor(int32 S, int32 R) { return S == 3 ? 3 + R * 4 : S == 4 ? 1 : R * 2 - 1; }   // level that opens rank R
+	int32 Rank(int32 S) const { return Ranks[S]; }
+	bool CanLearn(int32 S) const { return Points > 0 && S >= 0 && S < 5 && Ranks[S] < MaxRank(S) && Level >= LevelFor(S, Ranks[S] + 1); }
+	bool Wears() const;               // the materials belong to this kind
+	bool Learn(int32 S);
+	void LearnAll();                  // bots spend everything they have
+	UPROPERTY(ReplicatedUsing = OnRep_Ranks) uint8 Ranks[5] = {0, 0, 0, 0, 0}; UPROPERTY(Replicated) int32 Points = 1; uint8 Told[5] = {0, 0, 0, 0, 0};
+	UFUNCTION() void OnRep_Ranks();   // announces what was learned
 	bool Master(int32 S) const { return Rank(S) == MaxRank(S); }
 	float CoolTime(int32 S) const;
 	int32 GrownSlot = -1; double GrownT = -9;   // last skill that grew, for the HUD

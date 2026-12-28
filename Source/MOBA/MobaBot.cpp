@@ -8,6 +8,7 @@ void AMobaUnit::ThinkBot(float Dt)
 	BotT = FMath::FRandRange(.16f, .34f);
 	AMobaGame* G = Game(); const FVector L = GetActorLocation(); const FVector2D Me = Spot(); const float S = Side(), Now = G->Clock; const int32 T = int32(Team);
 
+	LearnAll();
 	// spend: the hero first; the last bot of each side also feeds the waves
 	const int32 Bought = Items[0] + Items[1] + Items[2]; int32* X = G->WaveExtra[T];
 	if ((Duty == 2 && Kind == EKind::Hunter && X[0] + X[1] + X[2] < 5 && Bought >= 2 + 2 * (X[0] + X[1] + X[2])) || Bought >= 15) BuyWave(X[2] == 0 && X[0] + X[1] >= 2 ? 2 : X[0] <= X[1] ? 0 : 1);
@@ -16,7 +17,7 @@ void AMobaUnit::ThinkBot(float Dt)
 	const float Hp = HP / MaxHP; const bool bHome = FVector::Dist2D(L, Home()) < 650; const bool bBusy = bAction && ActSlot >= 0;
 
 	// which lane: own one early, together from minute 11, and home when a throne is in danger
-	int32 Ln = Duty < 3 ? Duty : 1; const bool bForest = Duty == 3 && Now < 660;
+	int32 Ln = Duty < 3 ? Duty : Now < 660 ? 0 : 1; const bool bForest = Duty == 3 && Now > ForestOpens - 8 && Now < 660;   // until the camps wake the forest bot helps on the top lane
 	if (Now > 660) { Ln = (int32(Now / 150) + T) % 3; float Best = -1; for (int32 k = 0; k < 3; ++k) { int32 Down = 0; for (AMobaUnit* U : G->Units) if (U && U->Kind == EKind::Tower && U->Team != Team && U->Lane == k && U->Alive()) ++Down; const float V = (3 - Down) * 2 + (k == Ln ? 1.5f : 0); if (V > Best) { Best = V; Ln = k; } } }
 	for (AMobaUnit* U : G->Units) if (U && U->IsBuilding() && U->Alive() && U->Team == Team && GetWorld()->GetTimeSeconds() - U->LastHitT < 3 && (U->Kind == EKind::Throne || (U->Tier == 2 && Now > 480) || FVector::Dist2D(U->GetActorLocation(), L) < 3000)) { if (U->Kind == EKind::Throne) { if (FVector::Dist2D(U->GetActorLocation(), L) > 1500 && Hp > .3f) { OrderMove(U->GetActorLocation()); return; } } else Ln = U->Lane; }
 
@@ -65,7 +66,7 @@ void AMobaUnit::ThinkBot(float Dt)
 	if (Foe && bEdge && Foe->HP < Foe->MaxHP * .38f && Hp > .3f && FoeD < 900) { if (Kind == EKind::Hunter && FoeD > 560 && Cast(2, Foe->GetActorLocation())) return; OrderAttack(Foe); return; }
 
 	// forest duty
-	if (bForest || (Duty == 3 && !Foe && Foes == 0 && Now < 660))
+	if (bForest)
 	{
 		if (Foe && FoeD < 500 && bEdge) { OrderAttack(Foe); return; }
 		if (Hp < .42f) { OrderMove(Home()); return; }

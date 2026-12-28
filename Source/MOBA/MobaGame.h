@@ -6,6 +6,9 @@
 #include "MobaMap.h"
 #include "MobaGame.generated.h"
 
+constexpr float ForestOpens = 300, BossWakes = 480;   // seconds of the match
+/** part of the experience each of N heroes nearby gets: alone is fastest, a pair is no punishment */
+inline float ShareXP(int32 N) { static const float S[] = {0, 1, .65f, .45f, .35f, .28f}; return S[FMath::Clamp(N, 0, 5)]; }
 UENUM() enum class EPhase : uint8 { Select, Play, Over };
 struct FFloatText { FVector P; FString S; FLinearColor C; float T = 0, Size = 18; };
 
@@ -71,7 +74,7 @@ public:
 	UPROPERTY(Replicated) int32 Score[2] = {0, 0};
 	// forest: one entry per camp, plus the boss
 	struct FCamp { TArray<TWeakObjectPtr<AMobaUnit>> Who; float T = 0; };
-	TArray<FCamp> Camps; UPROPERTY(Replicated) int32 CampMask = 0; UPROPERTY(Replicated) TObjectPtr<AMobaUnit> Boss; float BossT = 150; int32 BossN = 0; int32 BossPit = 0;
+	TArray<FCamp> Camps; UPROPERTY(Replicated) int32 CampMask = 0; UPROPERTY(Replicated) TObjectPtr<AMobaUnit> Boss; float BossT = BossWakes; int32 BossN = 0; int32 BossPit = 0;
 	// the boss drops the trophy; whoever carries it hits harder and heals by striking, and loses it on death
 	UPROPERTY(Replicated) TObjectPtr<AMobaUnit> TrophyOwner; UPROPERTY(Replicated) bool bTrophyOnGround = false; UPROPERTY(Replicated) FVector TrophyAt = FVector::ZeroVector;
 	bool Sees(ETeam T, const AMobaUnit* U) const;

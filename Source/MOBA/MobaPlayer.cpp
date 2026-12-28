@@ -20,7 +20,7 @@
 #include "Net/UnrealNetwork.h"
 #include "UnrealClient.h"
 
-// button ids: 0-3 spells, 10-12 items, 20-22 wave, 30-31 hero choice, 40 restart, 50 resume, 51 quit, 53 main menu, 56 window; 101 solo, 102 host, 103 join, 104 settings, 105 back, 106 help, 107 connect, 110-111 side, 112 start, 120-122 settings tab, 123 defaults, 130+ options down/up, 200+ keys
+// button ids: 0-3 spells, 10-12 items, 20-22 wave, 30-31 hero choice, 40 restart, 50 resume, 51 quit, 53 main menu, 56 window, 60-64 learn; 101 solo, 102 host, 103 join, 104 settings, 105 back, 106 help, 107 connect, 110-111 side, 112 start, 120-122 settings tab, 123 defaults, 130+ options down/up, 200+ keys
 struct FActDef { const TCHAR* Id; const TCHAR* Title; FKey Key; };
 static const FActDef& Act(int32 I)
 {
@@ -79,6 +79,7 @@ void AMobaPlayer::S_Attack_Implementation(AMobaUnit* U) { if (AMobaUnit* H = Min
 void AMobaPlayer::S_Stop_Implementation() { if (AMobaUnit* H = Mine()) H->OrderStop(); }
 void AMobaPlayer::S_Cast_Implementation(uint8 S, FVector_NetQuantize P) { if (AMobaUnit* H = Mine()) if (S < 4 && !H->Cast(S, P)) C_Note(7, P, 0); }
 void AMobaPlayer::S_Buy_Implementation(uint8 B) { AMobaUnit* H = Mine(); if (!H || B < 10 || B > 22 || (B > 12 && B < 20)) return; C_Note((B < 13 ? H->BuyItem(B - 10) : H->BuyWave(B - 20)) ? 6 : 7, FVector::ZeroVector, 0); }
+void AMobaPlayer::S_Learn_Implementation(uint8 S) { if (AMobaUnit* H = Mine()) if (!H->Learn(S)) C_Note(7, FVector::ZeroVector, 0); }
 void AMobaPlayer::S_Seat_Implementation(uint8 Hero, uint8 Side) { AMobaGame* G = GameOf(this); if (AMobaSeat* S = Seat(); S && G && G->Phase == EPhase::Select) { S->Hero = Hero & 1; S->Side = Side & 1; } }
 void AMobaPlayer::S_Start_Implementation() { AMobaGame* G = GameOf(this); if (const AMobaSeat* S = Seat(); S && S->bHost && G) G->StartMatch_(); }
 void AMobaPlayer::S_Eye_Implementation(FVector_NetQuantize P) { Eye = P; }
@@ -166,9 +167,11 @@ void AMobaPlayer::InputTest(float Dt)
 		case 6: if (TestT > 7.5f) { UE_LOG(LogTemp, Display, TEXT("INPUT hero %s wanted %s"), *H->GetActorLocation().ToString(), *TestP.ToString()); Say(TEXT("right click moves"), FVector::Dist2D(H->GetActorLocation(), TestP) < 60); } break;
 		case 7: { if (!bMapOk) { bMapOk = true; const FVector T = FMobaMap::Ground(FVector2D(2600, -150)); UE_LOG(LogTemp, Display, TEXT("INPUT minimap maps both ways %s"), FMobaMap::FromMap(FMobaMap::ToMap(T)).Equals(T, 1) && FMobaMap::ToMap(H->Home()).X < .2 && FMobaMap::ToMap(H->Home()).Y > .8 ? TEXT("OK") : TEXT("FAIL")); }
 			AMobaCamera* C = Cast<AMobaCamera>(GetPawn()); if (TestP2.IsZero()) { TestP2 = C->Goal; SetMouseLocation(1599, 450); } else if (TestT > 8) { Say(TEXT("screen edge moves the camera"), C->Goal.X > TestP2.X + 400); Key(EKeys::SpaceBar, true); } } break;
-		case 8: if (TestT > 8.6f) { Key(EKeys::SpaceBar, false); Say(TEXT("Space returns to the hero"), FVector::Dist2D(Cast<AMobaCamera>(GetPawn())->Focus, H->GetActorLocation()) < 60); MouseTo(H->GetActorLocation() + FVector(300, 0, 0)); TestT = 7.5f; } break;
-		case 9: { TestV = H->Mana; Key(EKeys::Q, true); ++TestN; } break;
-		case 10: if (TestT > 7.8f) { Key(EKeys::Q, false); Say(TEXT("Q casts"), H->Cool[0] > 0 && H->Mana < TestV); H->Gold = 1000; } break;
+		case 8: if (TestT > 8.6f) { Key(EKeys::SpaceBar, false); Say(TEXT("Space returns to the hero"), FVector::Dist2D(Cast<AMobaCamera>(GetPawn())->Focus, H->GetActorLocation()) < 60); MouseTo(H->GetActorLocation() + FVector(300, 0, 0)); TestT = 7; Shot(TEXT("input_learn.png")); } break;
+		case 9:
+			if (TestT < 7.2f) break; if (H->Rank(0) == 0) { static int32 Tap = 0; if (Tap == 0) { Key(EKeys::LeftControl, true); Key(EKeys::Q, true); } else if (Tap == 3) { Key(EKeys::Q, false); Key(EKeys::LeftControl, false); } if (++Tap > 90) Say(TEXT("Ctrl+Q learns a skill"), false); TestT = 7.4f; }
+			else if (TestT > 7.6f) { UE_LOG(LogTemp, Display, TEXT("INPUT Ctrl+Q learns a skill %s"), H->Rank(0) == 1 && H->Points == 0 && H->Cool[0] <= 0 ? TEXT("OK") : TEXT("FAIL")); Key(EKeys::Q, false); Key(EKeys::LeftControl, false); TestV = H->Mana; TestT = 7.5f; ++TestN; } break;
+		case 10: if (TestT < 7.6f) Key(EKeys::Q, true); if (TestT > 7.8f) { Key(EKeys::Q, false); Say(TEXT("Q casts"), H->Cool[0] > 0 && H->Mana < TestV); H->Gold = 1000; } break;
 		case 11: Key(EKeys::Four, true); ++TestN; break;
 		case 12: if (TestT > 8.2f) { Key(EKeys::Four, false); Say(TEXT("key 4 buys a weapon"), H->Items[0] == 1); } break;
 		case 13:
@@ -190,7 +193,8 @@ void AMobaPlayer::InputTest(float Dt)
 		case 17: { AMobaUnit* F = G->Heroes[5]; if (!bTurned) { bTurned = true; TestT = 40; F->bBot = false; F->OrderStop(); F->HP = F->MaxHP; F->SetActorLocation(H->GetActorLocation() - H->GetActorForwardVector() * 190); F->Seen[0] = true; H->OrderAttack(F); }
 			if (FCString::Strncmp(H->Moving, TEXT("Turn"), 4) == 0) bBack = true;
 			if (F->HP < F->MaxHP - 5) { Say(TEXT("turns on the spot before striking behind"), bBack); bBack = false; H->OrderMove(H->GetActorLocation() + (H->GetActorLocation() - F->GetActorLocation()) * 4); TestT = 40; } } break;
-		case 18: { if (TestT > 40.35f) { const FVector V = (H->GetActorLocation() - G->Heroes[5]->GetActorLocation()).GetSafeNormal2D(); if (FVector::DotProduct(H->GetActorForwardVector(), V) < .8f) bBack = true; } if (TestT > 41) { Say(TEXT("runs facing its way after a blow"), !bBack && H->Order == EOrder::Move); bool bOk = AMobaUnit::RankAt(1, 0) == 1 && AMobaUnit::RankAt(1, 1) == 0; for (int32 i = 0; i < 4; ++i) bOk &= AMobaUnit::RankAt(18, i) == AMobaUnit::MaxRank(i); UE_LOG(LogTemp, Display, TEXT("INPUT all skills reach mastery %s"), bOk ? TEXT("OK") : TEXT("FAIL")); } } break;
+		case 18: { if (TestT > 40.35f) { const FVector V = (H->GetActorLocation() - G->Heroes[5]->GetActorLocation()).GetSafeNormal2D(); if (FVector::DotProduct(H->GetActorForwardVector(), V) < .8f) bBack = true; } if (TestT > 41) { Say(TEXT("runs facing its way after a blow"), !bBack && H->Order == EOrder::Move); bool bOk = !H->CanLearn(3) && !H->CanLearn(0);   // nothing to spend yet
+			while (H->Level < 18) { H->AddXP(AMobaUnit::NeedXP(H->Level) + 1 - H->XP); if (H->Level == 2) bOk &= !H->CanLearn(0) && H->CanLearn(1) && !H->CanLearn(3); if (H->Level == 7) bOk &= H->CanLearn(3); } H->LearnAll(); for (int32 i = 0; i < 5; ++i) bOk &= H->Rank(i) == AMobaUnit::MaxRank(i); bOk &= H->Points == 0 && ShareXP(1) == 1 && 2 * ShareXP(2) > 1; UE_LOG(LogTemp, Display, TEXT("INPUT all skills reach mastery %s"), bOk ? TEXT("OK") : TEXT("FAIL")); } } break;
 		case 19:
 			if (!bBump) { bBump = true; TestT = 50; G->Heroes[5]->SetActorLocation(G->Heroes[5]->Home()); H->HP = H->MaxHP; AMobaUnit* B = nullptr; for (AMobaUnit* U : G->Units) if (U->Kind == EKind::Throne && U->Team == ETeam::Blue) B = U; H->SetActorLocation(FMobaMap::Ground(B->Spot() + FVector2D(700, 260))); H->OrderMove(B->GetActorLocation()); }
 			else if (TestT > 54) Say(TEXT("a click on an own building stops beside it"), H->Order == EOrder::None); break;
@@ -244,9 +248,9 @@ void AMobaPlayer::NetTest(float Dt)
 		case 0: if (Seat() && TestT > 1) { S_Seat(1, 1); ++TestN; TestT = 0; } break;
 		case 1: if (TestT > 2) { Say(TEXT("seat reached the host and came back"), Seat()->Side == 1 && Seat()->Hero == 1 && Page == Lobby); Shot(TEXT("net_lobby.png")); } break;
 		case 2: if (H && G->Clock > 4) { Say(TEXT("got a red hunter"), H->Team == ETeam::Red && H->Kind == EKind::Hunter && !H->bBot && G->MyTeam() == ETeam::Red && G->Units.Num() >= 30); TestP = H->GetActorLocation(); S_Move(FMobaMap::Ground(H->Spot() + FVector2D(-500, 500))); } break;
-		case 3: if (TestT > 3) { Say(TEXT("own order moves the hero"), FVector::Dist2D(TestP, H->GetActorLocation()) > 400); TestV = H->Mana; Eye = H->GetActorLocation(); S_Cast(0, H->GetActorLocation() + FVector(-400, 0, 0)); S_Buy(10); } break;
-		case 4: if (TestT > 1) { UE_LOG(LogTemp, Display, TEXT("NET guest: cool %.1f mana %.0f to %.0f weapon %d gold %.0f"), H->Cool[0], TestV, H->Mana, H->Items[0], H->Gold); Say(TEXT("casts, effects arrive"), H->Cool[0] > 0 && H->Mana < TestV && FxN > 0); } break;
-		case 5: if (G->Clock > 20) { int32 C = 0; for (const AMobaUnit* U : G->Units) C += U && U->IsCreep(); Say(TEXT("creeps are here and the fog hides the enemy"), C > 20 && !G->Sees(ETeam::Red, G->Heroes[0]) && G->Heroes[0]->IsHidden()); Shot(TEXT("net_play.png")); } break;
+		case 3: if (TestT > 3) { Say(TEXT("own order moves the hero"), FVector::Dist2D(TestP, H->GetActorLocation()) > 400); TestV = H->Mana; Eye = H->GetActorLocation(); S_Learn(0); S_Learn(1); S_Cast(0, H->GetActorLocation() + FVector(-400, 0, 0)); S_Buy(10); } break;
+		case 4: if (TestT > 1) { UE_LOG(LogTemp, Display, TEXT("NET guest: cool %.1f mana %.0f to %.0f weapon %d gold %.0f"), H->Cool[0], TestV, H->Mana, H->Items[0], H->Gold); Say(TEXT("learns one skill, casts, effects arrive"), H->Rank(0) == 1 && H->Rank(1) == 0 && H->Points == 0 && H->Cool[0] > 0 && H->Mana < TestV && FxN > 0); } break;
+		case 5: if (G->Clock > 20) { int32 C = 0; for (const AMobaUnit* U : G->Units) C += U && U->IsCreep(); { int32 Bad = 0; for (const AMobaUnit* U : G->Units) if (U && !U->Wears()) ++Bad; UE_LOG(LogTemp, Display, TEXT("NET guest: everyone wears their own skin %s"), Bad ? TEXT("FAIL") : TEXT("OK")); } Say(TEXT("creeps are here and the fog hides the enemy"), C > 20 && !G->Sees(ETeam::Red, G->Heroes[0]) && G->Heroes[0]->IsHidden()); Shot(TEXT("net_play.png")); } break;
 		case 6: if (G->Phase == EPhase::Over) { Say(TEXT("sees the end"), G->Winner == ETeam::Blue); } break;
 		case 7: if (TestT > 1) { Shot(TEXT("net_over.png")); bAgain = true; ++TestN; } break;
 	}
@@ -301,6 +305,7 @@ void AMobaPlayer::Press(int32 B)
 		case 107: if (Address.Len() > 6) { SaveSettings(); Notice.Reset(); bJoining = true; ClientTravel(Address, TRAVEL_Absolute); } return;
 	}
 	if (!H || G->Phase != EPhase::Play) return;
+	if (B >= 60 && B < 65) { S_Learn(B - 60); return; }
 	if (B < 4) { FVector P = H->GetActorLocation(); Pick(P); S_Cast(B, P); }
 	else if (B < 23) S_Buy(B);
 }
@@ -333,7 +338,8 @@ void AMobaPlayer::PlayerTick(float Dt)
 	}
 	else if (IsInputKeyDown(EKeys::RightMouseButton) && Over < 0 && !U && MoveT <= 0 && GetInputKeyTimeDown(EKeys::RightMouseButton) > .25f) { MoveT = .12f; S_Move(P); }
 	if (Hit(EAct::Stop)) S_Stop();
-	for (int32 i = 0; i < 4; ++i) if (Hit(EAct(SkillQ + i))) Press(i);
+	const bool bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);   // with Ctrl a skill key learns instead of casting
+	for (int32 i = 0; i < 4; ++i) if (Hit(EAct(SkillQ + i))) Press(bCtrl ? 60 + i : i);
 	for (int32 i = 0; i < 6; ++i) if (Hit(EAct(Buy1 + i))) Press(i < 3 ? 20 + i : 7 + i);
 }
 
@@ -463,8 +469,8 @@ void AMobaHUD::Panel(AMobaGame* G, AMobaUnit* H)
 	auto Key = [&](const FString& T, float Bx, float By, float S, bool bOn) { Box(Bx, By, S, S, FLinearColor(.008f, .009f, .011f, .9f)); Text(T.Left(3), Bx + S / 2, By + S * (T.Len() > 1 ? .24f : .08f), S * (T.Len() > 1 ? .42f : .72f), bOn ? Gold : Dim, 1); };
 	for (int32 i = 0; i < 4; ++i)
 	{
-		const FAbilityDef& A = Ability(H->Kind, i); const int32 Rk = H->Rank(i), Nx = AMobaUnit::NextLevel(H->Level, i); const bool bOpen = Rk > 0, bReady = bOpen && H->Cool[i] <= 0, bOn = bReady && H->Mana >= A.Mana; const float Bx = X + 466 + i * 112, By = Y + 44;
-		if (Cell(i, Bx, By, 100, FString::Printf(TEXT("%s_%d"), Def(H->Kind).Asset, i), bOn)) Tip = FString::Printf(TEXT("%s.  %s.  %s"), A.Title, A.Hint, *(H->Master(i) ? FString::Printf(TEXT("Мастерство: %s"), A.Master) : Rk == 0 ? FString::Printf(TEXT("Откроется на %d уровне"), Nx) : FString::Printf(TEXT("Ранг %d, следующий на %d уровне"), Rk, Nx)));
+		const FAbilityDef& A = Ability(H->Kind, i); const int32 Rk = H->Rank(i), Nx = Rk < AMobaUnit::MaxRank(i) ? AMobaUnit::LevelFor(i, Rk + 1) : 0; const bool bOpen = Rk > 0, bReady = bOpen && H->Cool[i] <= 0, bOn = bReady && H->Mana >= A.Mana; const float Bx = X + 466 + i * 112, By = Y + 44;
+		if (Cell(i, Bx, By, 100, FString::Printf(TEXT("%s_%d"), Def(H->Kind).Asset, i), bOn)) Tip = FString::Printf(TEXT("%s.  %s.  %s"), A.Title, A.Hint, *(H->Master(i) ? FString::Printf(TEXT("Мастерство: %s"), A.Master) : H->CanLearn(i) ? FString::Printf(TEXT("Прокачать: плюс или Ctrl+%s"), *PC->Label(i)) : Rk == 0 ? FString::Printf(TEXT("Доступен с %d уровня"), Nx) : FString::Printf(TEXT("Ранг %d, следующий с %d уровня"), Rk, Nx)));
 		if (bReady && !bOn) Box(Bx, By, 100, 100, FLinearColor(.03f, .08f, .5f, .35f));
 		if (H->Cool[i] > 0)
 		{
@@ -478,7 +484,14 @@ void AMobaHUD::Panel(AMobaGame* G, AMobaUnit* H)
 		{ const int32 Mx = AMobaUnit::MaxRank(i); const float Gw = 86.f / Mx; for (int32 k = 0; k < Mx; ++k) { const bool bHas = k < Rk, bLast = k == Mx - 1; Box(Bx + 7 + k * Gw, By + 88, Gw - 4, 7, FLinearColor(0, 0, 0, .8f)); Box(Bx + 8 + k * Gw, By + 89, Gw - 6, 5, bHas ? (bLast ? FLinearColor(1, .42f, .08f) : Gold) : FLinearColor(.10f, .10f, .11f)); } }
 		if (H->GrownSlot == i && Now - H->GrownT < 2.2) { const float Gl = FMath::Abs(FMath::Sin((Now - H->GrownT) * 5)) * (1 - (Now - H->GrownT) / 2.2f); Box(Bx, By, 100, 100, FLinearColor(1, .8f, .3f, .55f * Gl)); }
 		if (H->Master(i)) for (int32 e = 0; e < 4; ++e) Box(Bx + (e == 1 ? 98 : 0), By + (e == 3 ? 98 : 0), e < 2 ? 2 : 100, e < 2 ? 100 : 2, FLinearColor(1, .42f, .08f, .9f));
-		Key(PC->Label(i), Bx + 3, By + 3, 25, bOn); Text(bOpen ? FString::FromInt(int32(A.Mana)) : FString::Printf(TEXT("с %d уровня"), Nx), Bx + 50, By + 113, 16, bOpen ? FLinearColor(.45f, .68f, 1) : Dim, 1);
+		Key(PC->Label(i), Bx + 3, By + 3, 25, bOn); Text(bOpen ? FString::FromInt(int32(A.Mana)) : H->CanLearn(i) ? FString(TEXT("изучи")) : H->Level >= Nx ? FString() : FString::Printf(TEXT("с %d уровня"), Nx), Bx + 50, By + 113, 16, bOpen ? FLinearColor(.45f, .68f, 1) : Dim, 1);
+	}
+	// a point to spend: a pulsing plus above every skill that can take it, and one by the portrait for tempering
+	if (H->Points > 0) for (int32 i = 0; i < 5; ++i) if (H->CanLearn(i))
+	{
+		const float Bx = i < 4 ? X + 466 + i * 112 + 30 : X + 128, By = i < 4 ? Y - 2 : Y + 14, S = i < 4 ? 40 : 36, Gl = .55f + .45f * FMath::Abs(FMath::Sin(Now * 3)); const FBox2D R(FVector2D(Bx, By) * K, FVector2D(Bx + S, By + S) * K); Buttons.Insert({60 + i, R}, 0);
+		const bool bHot = R.IsInside(FVector2D(MX, MY)); Box(Bx - 2, By - 2, S + 4, S + 4, FLinearColor(0, 0, 0, .9f)); Box(Bx, By, S, S, bHot ? FLinearColor(1, .9f, .5f) : FLinearColor(1 * Gl, .7f * Gl, .15f * Gl)); Text(TEXT("+"), Bx + S / 2, By - 1, S * .85f, FLinearColor(.08f, .05f, .01f), 1);
+		if (bHot) Tip = i == 4 ? FString(TEXT("Закалка: +80 здоровья и +12 урона, до трёх раз")) : FString::Printf(TEXT("%s: прокачать до ранга %d"), Ability(H->Kind, i).Title, H->Rank(i) + 1);
 	}
 	static const TCHAR* ShopTip[] = {TEXT("Оружие: +14 к урону"), TEXT("Броня: +130 здоровья и меньше урона по тебе"), TEXT("Сапоги: +25 к скорости"), TEXT("Щитовик в каждую волну: крепкий, отвлекает врагов"), TEXT("Лучник в каждую волну: сильный урон издалека"), TEXT("Знаменосец в каждую волну: +30% урона крипам рядом")};
 	for (int32 r = 0; r < 2; ++r) for (int32 i = 0; i < 3; ++i)
@@ -596,7 +609,7 @@ void AMobaHUD::Menu(AMobaGame* G, AMobaPlayer* PC)
 	}
 	else if (PC->Page == AMobaPlayer::Help)
 	{
-		const TCHAR* L[] = {TEXT("Правая кнопка мыши: идти или атаковать. S: стоп. Tab: счёт. Esc: меню. M: звук. Все клавиши можно сменить в настройках."), TEXT("Камера: край экрана, стрелки, средняя кнопка мыши или миникарта. Пробел: к герою. Y: следовать. Колесо: высота."), TEXT("Q W E R: навыки в сторону курсора. Они открываются и растут сами, по очереди."), TEXT("Последний ранг навыка: мастерство с новым свойством."), TEXT("Добей крипа сам, и получишь золото: полоска здоровья становится золотой, когда хватит одного удара."), TEXT("Своего крипа с половиной здоровья тоже можно добить: враг не получит золото."), TEXT("1 2 3: усилить крипов своей команды на всех линиях. 4 5 6: усилить героя. На базе здоровье восстанавливается."), TEXT("В лесу живут монстры: они дают золото и опыт и умеют давать сдачи."), TEXT("В реке просыпается Каменный страж. Кто унесёт его трофей, бьёт сильнее и лечится ударами, пока жив."), TEXT("Сломай все башни на любой линии, а потом трон.")};
+		const TCHAR* L[] = {TEXT("Правая кнопка мыши: идти или атаковать. S: стоп. Tab: счёт. Esc: меню. M: звук. Все клавиши можно сменить в настройках."), TEXT("Камера: край экрана, стрелки, средняя кнопка мыши или миникарта. Пробел: к герою. Y: следовать. Колесо: высота."), TEXT("Q W E R: навыки в сторону курсора. За уровень дают очко: нажми плюс над навыком или Ctrl и его клавишу."), TEXT("Последний ранг навыка: мастерство с новым свойством."), TEXT("Добей крипа сам, и получишь золото: полоска здоровья становится золотой, когда хватит одного удара."), TEXT("Своего крипа с половиной здоровья тоже можно добить: враг не получит золото."), TEXT("1 2 3: усилить крипов своей команды на всех линиях. 4 5 6: усилить героя. На базе здоровье восстанавливается."), TEXT("С пятой минуты в лесу живут монстры: они дают золото и опыт и умеют давать сдачи."), TEXT("В реке просыпается Каменный страж. Кто унесёт его трофей, бьёт сильнее и лечится ударами, пока жив."), TEXT("Сломай все башни на любой линии, а потом трон.")};
 		for (int32 i = 0; i < 10; ++i) Text(L[i], C, 262 + i * 40, 20, FLinearColor(.88f, .9f, .92f), 1, false); Item(105, 700, TEXT("Назад"));
 	}
 	else

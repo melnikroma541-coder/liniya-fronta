@@ -180,7 +180,7 @@ void AMobaGame::StartMatch_()
 		const float S = i < 5 ? 1 : -1; const FVector2D P = FMobaMap::Home(S) + FVector2D((i % 5 - 2) * 110, (i % 5 - 2) * 110 * 1.f) * .8f;
 		AMobaUnit* H = Spawn(Kinds[i], ETeam(i / 5), FVector(P, 0)); H->Gold = 250; H->bBot = !Seat[i] || bAuto; H->Who = Seat[i] && !bAuto ? Seat[i]->GetPlayerName() : FString(); H->Duty = Duty[i % 5]; Heroes[i] = H;
 	}
-	Camps.SetNum(FMobaMap::CampNum()); for (FCamp& C : Camps) C.T = 20;
+	Camps.SetNum(FMobaMap::CampNum()); static const bool bEarly = FParse::Param(FCommandLine::Get(), TEXT("MobaNet")); for (FCamp& C : Camps) C.T = bEarly ? 20 : ForestOpens;   // the network test cannot wait five minutes
 	BossPit = FMath::RandRange(0, 1); Say(TEXT("Крипы выйдут через 10 секунд"));
 }
 bool AMobaGame::Near(const FVector& P) const
@@ -270,6 +270,7 @@ void AMobaGame::Tick(float Dt)
 		Clock += Dt;
 		if ((WaveT -= Dt) <= 0) { WaveT += WavePeriod; SpawnWave(); }
 		if (Clock > (24 + SiegeN) * 60) Siege();
+		for (const auto& [At, News] : {TPair<float, const TCHAR*>(ForestOpens - 30, TEXT("Лес проснётся через 30 секунд")), {ForestOpens, TEXT("Лес проснулся: в лагерях появились монстры")}, {BossWakes - 30, TEXT("Каменный страж скоро проснётся")}}) if (Clock >= At && Clock - Dt < At) Say(News);
 		TickForest(Dt); TickTrophy();
 		for (AMobaUnit* H : Heroes)
 		{
@@ -286,7 +287,7 @@ void AMobaGame::OnDeath(AMobaUnit* D, AMobaUnit* K)
 	// experience goes to every hero of the winning side who is close
 	const int32 Win = D->Team == ETeam::Neutral ? (K && K->Team != ETeam::Neutral ? int32(K->Team) : -1) : 1 - int32(D->Team); TArray<AMobaUnit*> Close;
 	if (Win >= 0) for (AMobaUnit* H : Heroes) if (H && H->Alive() && int32(H->Team) == Win && FVector::Dist2D(H->GetActorLocation(), At) < 1400) Close.Add(H);
-	for (AMobaUnit* H : Close) H->AddXP((F.XP + (D->IsHero() ? D->Level * 30 : 0)) * (bDeny ? .4f : 1.f) * (Close.Num() > 1 ? .7f : 1.f));
+	for (AMobaUnit* H : Close) H->AddXP((F.XP + (D->IsHero() ? D->Level * 30 : 0)) * (bDeny ? .4f : 1.f) * ShareXP(Close.Num()));
 	auto Pay = [&](AMobaUnit* H, float G, bool bShow = true) { H->Gold += G; if (bShow) if (AMobaPlayer* PC = PcOf(H)) PC->C_Note(0, At, int32(G)); };
 	ShowDeath(D);
 	if ((D->IsCreep() || D->IsMonster()) && K && K->IsHero())
