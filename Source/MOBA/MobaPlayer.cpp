@@ -36,8 +36,8 @@ struct FOptDef { const TCHAR* Id; const TCHAR* Title; int32 Def, Max, Tab; };   
 static const FOptDef Opts[OptNum] = {
 	{TEXT("Volume"), TEXT("Общая громкость"), 8, 10, 2}, {TEXT("VolFx"), TEXT("Бой и природа"), 10, 10, 2}, {TEXT("VolUi"), TEXT("Меню и сигналы"), 10, 10, 2},
 	{TEXT("CamSpeed"), TEXT("Скорость камеры"), 5, 10, 0}, {TEXT("Edge"), TEXT("Камера у края экрана"), 1, 1, 0},
-	{TEXT("Quality"), TEXT("Качество"), 2, 2, 1}, {TEXT("Scale"), TEXT("Чёткость"), 7, 13, 1}, {TEXT("FpsCap"), TEXT("Предел кадров"), 0, 4, 1}, {TEXT("ShowFps"), TEXT("Показывать FPS"), 0, 1, 1}};
-static const int32 Caps[5] = {0, 60, 90, 120, 144}, ScaleOf[3] = {3, 5, 7};   // picture sharpness that suits each quality
+	{TEXT("Look"), TEXT("Качество"), 3, 4, 1}, {TEXT("Scale"), TEXT("Чёткость"), 7, 13, 1}, {TEXT("FpsCap"), TEXT("Предел кадров"), 0, 4, 1}, {TEXT("ShowFps"), TEXT("Показывать FPS"), 0, 1, 1}};
+static const int32 Caps[5] = {0, 60, 90, 120, 144}, ScaleOf[5] = {2, 4, 6, 7, 10};   // picture sharpness that suits each quality
 static int32 Percent(int32 Scale) { return FMath::Min(100, 50 + Scale * 4); }
 static AMobaGame* GameOf(const AActor* A) { return AMobaGame::Of(A); }
 
@@ -60,7 +60,8 @@ void AMobaPlayer::BeginPlay()
 	Super::BeginPlay(); bShowMouseCursor = true; FInputModeGameAndUI M; M.SetHideCursorDuringCapture(false); M.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways); bShouldPerformFullTickWhenPaused = true; SetInputMode(M);
 	if (!IsLocalController()) return;
 	bInputTest = FParse::Param(FCommandLine::Get(), TEXT("MobaInput")); bNetTest = FParse::Param(FCommandLine::Get(), TEXT("MobaNet")); LoadSettings();
-	if (FParse::Param(FCommandLine::Get(), TEXT("MobaFast"))) { Opt[Quality] = 0; Opt[Scale] = ScaleOf[0]; } Graphics();
+	if (FParse::Param(FCommandLine::Get(), TEXT("MobaFast"))) { Opt[Quality] = 0; Opt[Scale] = ScaleOf[0]; }
+	if (int32 Q; FParse::Value(FCommandLine::Get(), TEXT("MobaLook="), Q)) { Opt[Quality] = FMath::Clamp(Q, 0, 4); Opt[Scale] = ScaleOf[Opt[Quality]]; } Graphics();
 	if (UGameViewportClient* V = GetWorld()->GetGameViewport(); V && FApp::CanEverRender()) for (const auto& [Shape, File] : {TPair<EMouseCursor::Type, const TCHAR*>(EMouseCursor::Default, TEXT("Cursors/Normal")), {EMouseCursor::Crosshairs, TEXT("Cursors/Attack")}, {EMouseCursor::Hand, TEXT("Cursors/Ally")}, {EMouseCursor::GrabHand, TEXT("Cursors/Deny")}, {EMouseCursor::SlashedCircle, TEXT("Cursors/No")}}) V->SetHardwareCursor(Shape, File, FVector2D(3 / 48.f));
 	 if (GetNetMode() != NM_Standalone) Page = Lobby;
 	static bool bBound = false; if (!bBound && GEngine)
@@ -104,7 +105,6 @@ void AMobaPlayer::LoadSettings()
 	for (int32 t = 0; t < 3; ++t) Defaults(t);
 	GConfig->GetString(TEXT("Moba"), TEXT("Address"), Address, GGameUserSettingsIni); if (bNetTest) Opt[Edge] = 0;   // no hand on that mouse: the camera must not drift away
 	if (bNetTest || bInputTest) return;   // tests play with the standard keys
-	bool bFast = false; if (GConfig->GetBool(TEXT("Moba"), TEXT("Fast"), bFast, GGameUserSettingsIni) && bFast) { Opt[Quality] = 0; Opt[Scale] = ScaleOf[0]; }   // the switch older versions had
 	for (int32 i = 0; i < OptNum; ++i) if (int32 V; GConfig->GetInt(TEXT("Moba"), Opts[i].Id, V, GGameUserSettingsIni)) Opt[i] = FMath::Clamp(V, 0, Opts[i].Max);
 	for (int32 i = 0; i < ActNum; ++i) if (FString S; GConfig->GetString(TEXT("MobaKeys"), Act(i).Id, S, GGameUserSettingsIni)) if (const FKey L(*S); L.IsValid()) Keys[i] = L;
 }
@@ -278,7 +278,12 @@ AMobaUnit* AMobaPlayer::Pick(FVector& P) const
 /** light, shadows and effects follow the quality; the picture is drawn smaller and upscaled */
 void AMobaPlayer::Graphics()
 {
-	for (const TCHAR* C : {TEXT("sg.GlobalIlluminationQuality"), TEXT("sg.ReflectionQuality"), TEXT("sg.ShadowQuality"), TEXT("sg.EffectsQuality")}) ConsoleCommand(FString::Printf(TEXT("%s %d"), C, Opt[Quality] + 1));
+	const int32 Q = Opt[Quality]; const bool bBest = Q == 4;   // seen from above, traced light looks the same as plain light and costs a third of the frame: only the best level pays for it
+	for (const TCHAR* C : {TEXT("sg.GlobalIlluminationQuality"), TEXT("sg.ReflectionQuality"), TEXT("sg.ShadowQuality"), TEXT("sg.EffectsQuality")}) ConsoleCommand(FString::Printf(TEXT("%s %d"), C, FMath::Min(Q, 3)));
+	struct FVar { const TCHAR* Name; int32 V; };
+	for (const FVar& V : {FVar{TEXT("r.DynamicGlobalIlluminationMethod"), bBest ? 1 : 0}, {TEXT("r.ReflectionMethod"), bBest ? 1 : Q == 3 ? 2 : 0}, {TEXT("r.DistanceFieldShadowing"), bBest}, {TEXT("r.VolumetricFog"), Q > 0}, {TEXT("r.VolumetricFog.GridPixelSize"), bBest ? 8 : 16}, {TEXT("r.VolumetricFog.GridSizeZ"), bBest ? 128 : 64},
+		{TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), bBest ? 8 : Q > 1 ? 4 : 0}, {TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"), bBest ? 4 : 2}, {TEXT("r.AntiAliasingMethod"), Q > 1 ? 4 : 2}, {TEXT("r.TSR.History.ScreenPercentage"), bBest ? 200 : 100}, {TEXT("r.TSR.History.UpdateQuality"), bBest ? 3 : 1}, {TEXT("r.TSR.RejectionAntiAliasingQuality"), bBest ? 2 : 1}, {TEXT("r.TSR.ShadingRejection.Flickering"), bBest}, {TEXT("r.TSR.Resurrection"), bBest}})
+		ConsoleCommand(FString::Printf(TEXT("%s %d"), V.Name, V.V));
 	ConsoleCommand(FString::Printf(TEXT("r.ScreenPercentage %d"), Percent(Opt[Scale]))); ConsoleCommand(FString::Printf(TEXT("t.MaxFPS %d"), Caps[Opt[FpsCap]]));
 }
 void AMobaPlayer::Press(int32 B)
@@ -613,7 +618,7 @@ void AMobaHUD::Store(AMobaGame* G, AMobaUnit* H, AMobaPlayer* PC)
 /** three tabs: keys and camera, picture, sound */
 void AMobaHUD::Options(AMobaGame* G, AMobaPlayer* PC)
 {
-	const float C = Canvas->SizeX / K / 2; static const TCHAR* Tabs[] = {TEXT("Управление"), TEXT("Графика"), TEXT("Звук")}; static const TCHAR* Level[] = {TEXT("низкое"), TEXT("среднее"), TEXT("высокое")};
+	const float C = Canvas->SizeX / K / 2; static const TCHAR* Tabs[] = {TEXT("Управление"), TEXT("Графика"), TEXT("Звук")}; static const TCHAR* Level[] = {TEXT("очень низкое"), TEXT("низкое"), TEXT("среднее"), TEXT("высокое"), TEXT("максимум")};
 	for (int32 i = 0; i < 3; ++i) { Button(120 + i, C - 420 + i * 285, 226, 270, 66, TEXT(""), Tabs[i], TEXT(""), PC->Tab == i); if (PC->Tab == i) Box(C - 400 + i * 285, 288, 230, 4, Gold); }
 	float Y = PC->Tab ? 340 : 762;
 	if (PC->Tab == 0)

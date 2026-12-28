@@ -92,7 +92,8 @@ AMobaUnit::AMobaUnit()
 	Root = CreateDefaultSubobject<USceneComponent>("Root"); RootComponent = Root;
 	Body = CreateDefaultSubobject<USkeletalMeshComponent>("Body"); Body->SetupAttachment(Root);
 	Shell = CreateDefaultSubobject<UStaticMeshComponent>("Shell"); Shell->SetupAttachment(Root);
-	for (UPrimitiveComponent* C : {(UPrimitiveComponent*)Body, (UPrimitiveComponent*)Shell}) { C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetRelativeRotation(FRotator(0, -90, 0)); }
+	for (UPrimitiveComponent* C : {(UPrimitiveComponent*)Body, (UPrimitiveComponent*)Shell}) { C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetRelativeRotation(FRotator(0, -90, 0)); C->bForceMipStreaming = true; }   // full textures at once: no sharpening before the eyes
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered; Body->bEnableUpdateRateOptimizations = true;   // nobody off screen or in the fog is animated
 }
 AMobaGame* AMobaUnit::Game() const { return AMobaGame::Of(this); }
 
