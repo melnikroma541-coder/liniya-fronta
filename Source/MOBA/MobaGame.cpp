@@ -1,5 +1,6 @@
 #include "MobaGame.h"
 #include "MobaPlayer.h"
+#include "MobaThing.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/GameSession.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -26,7 +27,7 @@ constexpr float WavePeriod = 30, FirstWave = 10; constexpr int32 FogN = 132;
 static const FLinearColor Coin(1, .8f, .15f);
 
 // ---------------------------------------------------------------- people
-void AMobaSeat::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AMobaSeat, Hero); DOREPLIFETIME(AMobaSeat, Side); DOREPLIFETIME(AMobaSeat, Slot); DOREPLIFETIME(AMobaSeat, bHost); }
+void AMobaSeat::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AMobaSeat, Hero); DOREPLIFETIME(AMobaSeat, Side); DOREPLIFETIME(AMobaSeat, Part); DOREPLIFETIME(AMobaSeat, bRolePicked); DOREPLIFETIME(AMobaSeat, Slot); DOREPLIFETIME(AMobaSeat, bHost); }
 AMobaMode::AMobaMode()
 {
 	GameStateClass = AMobaGame::StaticClass(); PlayerStateClass = AMobaSeat::StaticClass(); PlayerControllerClass = AMobaPlayer::StaticClass(); HUDClass = AMobaHUD::StaticClass(); DefaultPawnClass = AMobaCamera::StaticClass();
@@ -34,7 +35,7 @@ AMobaMode::AMobaMode()
 void AMobaMode::PostLogin(APlayerController* PC)
 {
 	Super::PostLogin(PC); AMobaGame* G = GetGameState<AMobaGame>(); AMobaSeat* S = PC->GetPlayerState<AMobaSeat>(); if (!G || !S) return;
-	S->bHost = PC->IsLocalController(); S->SetPlayerName(S->bHost ? TEXT("Хозяин") : FString::Printf(TEXT("Гость %d"), G->PlayerArray.Num() - 1));
+	S->SetNetUpdateFrequency(12); S->bHost = PC->IsLocalController(); S->SetPlayerName(S->bHost ? TEXT("Хозяин") : FString::Printf(TEXT("Гость %d"), G->PlayerArray.Num() - 1));
 	if (G->Phase != EPhase::Play || S->bHost) return;
 	// latecomer: takes over an ally bot
 	for (int32 i = 0; i < 10; ++i) if (AMobaUnit* H = G->Heroes[i]; H && H->bBot && H->Who.IsEmpty()) { H->bBot = false; H->Who = S->GetPlayerName(); H->OrderStop(); S->Side = i / 5; S->Slot = i; G->Say(FString::Printf(TEXT("%s в игре"), *H->Who)); break; }
@@ -50,7 +51,7 @@ void AMobaGame::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AMobaGame, Heroes); DOREPLIFETIME(AMobaGame, Score); DOREPLIFETIME(AMobaGame, CampMask); DOREPLIFETIME(AMobaGame, Boss); DOREPLIFETIME(AMobaGame, TrophyOwner); DOREPLIFETIME(AMobaGame, bTrophyOnGround); DOREPLIFETIME(AMobaGame, TrophyAt);
-	DOREPLIFETIME(AMobaGame, WaveNet); DOREPLIFETIME(AMobaGame, Phase); DOREPLIFETIME(AMobaGame, Winner); DOREPLIFETIME(AMobaGame, ClockNet); DOREPLIFETIME(AMobaGame, WaveT); DOREPLIFETIME(AMobaGame, Wave);
+	DOREPLIFETIME(AMobaGame, WaveNet); DOREPLIFETIME(AMobaGame, Phase); DOREPLIFETIME(AMobaGame, Winner); DOREPLIFETIME(AMobaGame, ClockNet); DOREPLIFETIME(AMobaGame, WaveT); DOREPLIFETIME(AMobaGame, NightT); DOREPLIFETIME(AMobaGame, Stock); DOREPLIFETIME(AMobaGame, BotLevel); DOREPLIFETIME(AMobaGame, Wave);
 }
 void AMobaGame::OnRep_Clock() { if (FMath::Abs(Clock - ClockNet) > .3f) Clock = ClockNet; }
 AMobaUnit* AMobaGame::Me() const
@@ -171,14 +172,19 @@ void AMobaGame::StartMatch_()
 {
 	if (Phase != EPhase::Select || !HasAuthority()) return;
 	Phase = EPhase::Play; WaveT = FirstWave;
-	// five a side: people first, in the order they came, then bots fill up to two Captains and three Hunters. Duty: 0 top, 1 middle, 2 bottom, 3 forest
-	const int32 Duty[5] = {1, 0, 3, 2, 2}; int32 Taken[2] = {0, 0}; EKind Kinds[10]; AMobaSeat* Seat[10] = {}; for (int32 i = 0; i < 10; ++i) { static const EKind Five[5] = {EKind::Captain, EKind::Hunter, EKind::Captain, EKind::Hunter, EKind::Hunter}; Kinds[i] = Five[i % 5]; }
-	for (APlayerState* P : PlayerArray) if (AMobaSeat* S = Cast<AMobaSeat>(P)) { int32 T = S->Side & 1; if (Taken[T] >= 5) T = 1 - T; S->Side = T; const int32 I = T * 5 + Taken[T]++; S->Slot = I; Seat[I] = S; Kinds[I] = S->Hero ? EKind::Hunter : EKind::Captain; }
-	if (bAuto && FParse::Param(FCommandLine::Get(), TEXT("MobaHunter"))) Kinds[0] = EKind::Hunter;
+	// five a side, one hero per role: people first, in the order they came, then bots. The place in the team is the role
+	EKind Kinds[10]; AMobaSeat* Seat[10] = {}; TSet<EKind> Used[2]; static const int32 Lane[5] = {2, 1, 0, 0, 2}; int32 Forced = -1; if (bAuto) FParse::Value(FCommandLine::Get(), TEXT("MobaHero="), Forced); if (FParse::Param(FCommandLine::Get(), TEXT("MobaHunter"))) Forced = 1;
+	auto Pick = [&](int32 T, int32 R) { TArray<EKind> L; for (int32 k = 0; k < HeroNum; ++k) if (RoleOf(EKind(k)) == R && !Used[T].Contains(EKind(k))) L.Add(EKind(k)); if (!L.Num()) for (int32 k = 0; k < HeroNum; ++k) if (!Used[T].Contains(EKind(k))) L.Add(EKind(k)); return L[FMath::RandRange(0, L.Num() - 1)]; };
+	for (APlayerState* P : PlayerArray) if (AMobaSeat* S = Cast<AMobaSeat>(P))
+	{
+		if (Forced >= 0 && Forced < HeroNum) { S->Hero = Forced; S->Part = RoleOf(EKind(Forced)); } int32 T = S->Side & 1, N[2] = {0, 0}; for (int32 i = 0; i < 10; ++i) N[i / 5] += Seat[i] != nullptr; if (N[T] >= 5) T = 1 - T; if (N[T] >= 5) break;
+		int32 R = S->Part % 5; while (Seat[T * 5 + R]) R = (R + 1) % 5; EKind K = EKind(S->Hero % HeroNum); if (Used[T].Contains(K)) K = Pick(T, R); Used[T].Add(K); S->Side = T; S->Part = R; S->Hero = uint8(K); S->Slot = T * 5 + R; Seat[S->Slot] = S; Kinds[S->Slot] = K;
+	}
+	for (int32 i = 0; i < 10; ++i) if (!Seat[i]) { Kinds[i] = Pick(i / 5, i % 5); Used[i / 5].Add(Kinds[i]); }
 	for (int32 i = 0; i < 10; ++i)
 	{
 		const float S = i < 5 ? 1 : -1; const FVector2D P = FMobaMap::Home(S) + FVector2D((i % 5 - 2) * 110, (i % 5 - 2) * 110 * 1.f) * .8f;
-		AMobaUnit* H = Spawn(Kinds[i], ETeam(i / 5), FVector(P, 0)); H->Gold = 250; H->bBot = !Seat[i] || bAuto; H->Who = Seat[i] && !bAuto ? Seat[i]->GetPlayerName() : FString(); H->Duty = Duty[i % 5]; Heroes[i] = H;
+		AMobaUnit* H = Spawn(Kinds[i], ETeam(i / 5), FVector(P, 0)); H->Gold = 250; H->bBot = !Seat[i] || bAuto; H->Who = Seat[i] && !bAuto ? Seat[i]->GetPlayerName() : FString(); H->Duty = Lane[i % 5]; H->Part = i % 5; Heroes[i] = H;
 	}
 	Camps.SetNum(FMobaMap::CampNum()); static const bool bEarly = FParse::Param(FCommandLine::Get(), TEXT("MobaNet")); for (FCamp& C : Camps) C.T = bEarly ? 20 : ForestOpens;   // the network test cannot wait five minutes
 	BossPit = FMath::RandRange(0, 1); Say(TEXT("Крипы выйдут через 10 секунд"));
@@ -196,19 +202,26 @@ bool AMobaGame::Sees(ETeam T, const AMobaUnit* U) const { static const bool bTou
 void AMobaGame::TickSight(float Dt)
 {
 	if ((SightT -= Dt) > 0) return; SightT = .15f;
-	auto Range = [](const AMobaUnit* U) { return U->IsHero() ? 1450.f : U->IsBuilding() ? 1300.f : 900.f; };
+	auto Range = [this](const AMobaUnit* U) { return U->IsHero() ? (U->Team != ETeam::Neutral && NightT[int32(U->Team)] > 0 ? 600.f : 1450.f) : U->IsBuilding() ? 1300.f : 900.f; };
 	for (AMobaUnit* U : Units)
 	{
 		if (!U) continue; U->Seen[0] = U->Team == ETeam::Blue; U->Seen[1] = U->Team == ETeam::Red; if (U->IsBuilding()) { U->Seen[0] = U->Seen[1] = true; continue; }
-		for (AMobaUnit* V : Units) if (V && V->Alive() && V->Team != ETeam::Neutral && V->Team != U->Team && !U->Seen[int32(V->Team)] && FVector::DistSquared2D(U->GetActorLocation(), V->GetActorLocation()) < FMath::Square(Range(V))) U->Seen[int32(V->Team)] = true;
+		const FVector L = U->GetActorLocation(); const bool bHid = U->HideT > 0;
+		Around(L, 1450, [&](AMobaUnit* V) { if (V->Team == ETeam::Neutral || V->Team == U->Team) return; bool& See = U->Seen[int32(V->Team)]; if (!See && (bHid ? V->Kind == EKind::Tower && FVector::Dist2D(L, V->GetActorLocation()) < 700 : FVector::DistSquared2D(L, V->GetActorLocation()) < FMath::Square(Range(V)))) See = true; });
+		for (AMobaThing* H : Things) if (H && H->Sight() > 0 && H->Team != U->Team && H->Team != ETeam::Neutral && !bHid && FVector::Dist2D(L, H->GetActorLocation()) < H->Sight()) U->Seen[int32(H->Team)] = true;
+		if (U->MarkT > 0 && U->Team != ETeam::Neutral) U->Seen[1 - int32(U->Team)] = true;
+		for (int32 t = 0; t < 2; ++t) if (U->Seen[t]) U->LastSeenT[t] = Clock;
 	}
+	// wards and traps: their own side, a hero with the seeing stone, or an owl
+	for (AMobaThing* H : Things) if (H) for (int32 t = 0; t < 2; ++t) { bool bSee = int32(H->Team) == t; if (!bSee) for (const AMobaUnit* V : Heroes) bSee |= V && V->Alive() && int32(V->Team) == t && V->SeerT > 0 && FVector::Dist2D(V->GetActorLocation(), H->GetActorLocation()) < 850; if (!bSee) for (const AMobaThing* O : Things) bSee |= O && O->Type == EThing::Owl && int32(O->Team) == t && FVector::Dist2D(O->GetActorLocation(), H->GetActorLocation()) < O->Radius; H->Shown[t] = bSee; }
 	if (!FApp::CanEverRender()) return;
 	TArray<float> Now; Now.Init(0, FogN * FogN); const float Px = 2 * FMobaMap::Half / FogN;
-	for (AMobaUnit* V : Units)
+	const ETeam Mine = MyTeam(); auto Light = [&](const FVector& At, float Reach)
 	{
-		if (!V || !V->Alive() || V->Team != MyTeam()) continue; const FVector2D C = FMobaMap::ToMap(V->GetActorLocation()) * FogN; const float R = Range(V) / Px;
+		const FVector2D C = FMobaMap::ToMap(At) * FogN; const float R = Reach / Px;
 		for (int32 J = FMath::Max(0, int32(C.Y - R)); J <= FMath::Min(FogN - 1, int32(C.Y + R)); ++J) for (int32 I = FMath::Max(0, int32(C.X - R)); I <= FMath::Min(FogN - 1, int32(C.X + R)); ++I) { const float D = FVector2D(I + .5 - C.X, J + .5 - C.Y).Size() / R; float& N = Now[J * FogN + I]; N = FMath::Max(N, FMath::Clamp((1 - D) * 4.5f, 0.f, 1.f)); }
-	}
+	};
+	for (AMobaUnit* V : Units) if (V && V->Alive() && V->Team == Mine) Light(V->GetActorLocation(), Range(V)); for (const AMobaThing* H : Things) if (H && H->Team == Mine && H->Sight() > 0) Light(H->GetActorLocation(), H->Sight());
 	for (int32 i = 0; i < Now.Num(); ++i) { Fog[i] += (Now[i] - Fog[i]) * .35f; const uint8 V = uint8(Fog[i] * 255); FogPix[i * 4] = FogPix[i * 4 + 1] = FogPix[i * 4 + 2] = 0; FogPix[i * 4 + 3] = 255 - V; }
 	static FUpdateTextureRegion2D Reg(0, 0, 0, 0, FogN, FogN); uint8* Copy = static_cast<uint8*>(FMemory::Malloc(FogPix.Num())); FMemory::Memcpy(Copy, FogPix.GetData(), FogPix.Num()); FogTex->UpdateTextureRegions(0, 1, &Reg, FogN * 4, 4, Copy, [](uint8* D, const FUpdateTextureRegion2D*) { FMemory::Free(D); });
 }
@@ -237,7 +250,7 @@ void AMobaGame::ShowTrophy()
 	if (!TrophyActor) if (AStaticMeshActor* A = GetWorld()->SpawnActor<AStaticMeshActor>(TrophyAt, FRotator::ZeroRotator)) { A->SetMobility(EComponentMobility::Movable); A->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Models/Static/SM_Trophy.SM_Trophy"))); A->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision); A->SetActorScale3D(FVector(1.3f)); TrophyActor = A; }
 	if (TrophyActor) { TrophyActor->SetActorLocation(TrophyAt + FVector(0, 0, 70 + 14 * FMath::Sin(Clock * 2.4f))); TrophyActor->SetActorRotation(FRotator(0, Clock * 80, 0)); if (Clock - LastTrophy > .5) { LastTrophy = Clock; Burst(TrophyAt + FVector(0, 0, 60), FLinearColor(1, .5f, .08f), 3, 110, 8, .8f, 1.6f); } }
 }
-/** from minute 24 the creeps of the leading side grow stronger every minute, so even waves cannot stall the match forever */
+/** from minute 28 the creeps of the leading side grow stronger every minute, so even waves cannot stall the match forever */
 void AMobaGame::Siege()
 {
 	++SiegeN; int32 B[2] = {0, 0}; for (AMobaUnit* U : Units) if (U && U->Alive() && U->IsBuilding()) ++B[int32(U->Team)];
@@ -249,9 +262,9 @@ void AMobaGame::SpawnWave()
 	++Wave;
 	for (int32 i = 0; i < 2; ++i) for (int32 Ln = 0; Ln < 3; ++Ln)
 	{
-		TArray<EKind> L; L.Init(EKind::Shield, WaveExtra[i][0]); for (int32 k = 0; k < 3; ++k) L.Add(EKind::Sword);
+		TArray<EKind> L; L.Init(EKind::Shield, WaveExtra[i][0]); for (int32 k = 0; k < 4; ++k) L.Add(EKind::Sword); if (Wave % 5 == 0) { L.Add(EKind::Shield); L.Add(EKind::Banner); }   // every fifth wave is a strong one
 		for (int32 k = 0; k < WaveExtra[i][2]; ++k) L.Add(EKind::Banner);
-		L.Add(EKind::Mage); for (int32 k = 0; k < WaveExtra[i][1]; ++k) L.Add(EKind::Archer);
+		L.Add(EKind::Mage); L.Add(EKind::Mage); for (int32 k = 0; k < WaveExtra[i][1]; ++k) L.Add(EKind::Archer);
 		for (int32 k = 0; k < L.Num(); ++k)
 		{
 			const float S0 = 1250 - 110 * (k / 3), Len = FMobaMap::LaneLen(Ln), S = i ? Len - S0 : S0; const FVector2D P = FMobaMap::LaneAt(Ln, S), D = (FMobaMap::LaneAt(Ln, S + 60) - FMobaMap::LaneAt(Ln, S - 60)).GetSafeNormal(); const float Off = (k % 3 - 1) * 130;
@@ -261,7 +274,7 @@ void AMobaGame::SpawnWave()
 }
 void AMobaGame::Tick(float Dt)
 {
-	Super::Tick(Dt);
+	Super::Tick(Dt); Regrid(); for (float& N : NightT) N = FMath::Max(0.f, N - Dt);
 	Watch(); ShowTrophy(); if (Phase == EPhase::Play) TickSight(Dt);
 	if (MapN < 4 && FApp::CanEverRender() && (MapT += Dt) > .8f) { MapT = 0; ++MapN; TakeMapShot(); }
 	for (int32 i = Texts.Num() - 1; i >= 0; --i) if ((Texts[i].T += Dt) > 1.1f) Texts.RemoveAt(i);
@@ -269,17 +282,40 @@ void AMobaGame::Tick(float Dt)
 	{
 		Clock += Dt;
 		if ((WaveT -= Dt) <= 0) { WaveT += WavePeriod; SpawnWave(); }
-		if (Clock > (24 + SiegeN) * 60) Siege();
+		if (Clock > (28 + SiegeN) * 60) Siege();
 		for (const auto& [At, News] : {TPair<float, const TCHAR*>(ForestOpens - 30, TEXT("Лес проснётся через 30 секунд")), {ForestOpens, TEXT("Лес проснулся: в лагерях появились монстры")}, {BossWakes - 30, TEXT("Каменный страж скоро проснётся")}}) if (Clock >= At && Clock - Dt < At) Say(News);
-		TickForest(Dt); TickTrophy();
+		TickForest(Dt); TickTrophy(); TickRunes();
+		for (int32 t = 0; t < 2; ++t) if (Stock[t] < 2 && (StockT[t] += Dt) > 120) { StockT[t] = 0; ++Stock[t]; }
 		for (AMobaUnit* H : Heroes)
 		{
 			if (!H) continue;
-			H->Gold += Dt * 2;
+			bool bPoor = true; for (const AMobaUnit* V : Heroes) if (V && V != H && V->Team == H->Team && V->Earned < H->Earned) bPoor = false;
+			const float Wage = Dt * (bPoor ? 3 : 2); H->Gold += Wage; H->Earned += Wage;   // the poorest of the team gets a little more
 			if (!H->Alive() && (H->RespawnT -= Dt) <= 0) H->Respawn();
 		}
 	}
-	if (bAuto) AutoTest(Dt);
+	if (bAuto) { static const bool bKit = FParse::Param(FCommandLine::Get(), TEXT("MobaKit")); if (bKit && Phase == EPhase::Play) KitTest(Dt); else AutoTest(Dt); }
+}
+void AMobaGame::Pay(AMobaUnit* H, float Q, const FVector& At, bool bShow) { if (!H) return; H->Gold += Q; H->Earned += Q; if (bShow) if (AMobaPlayer* PC = PcOf(H)) PC->C_Note(0, At, int32(Q)); }
+void AMobaGame::Regrid()
+{
+	for (auto& C : Grid) C.Reset();
+	for (AMobaUnit* U : Units) if (U) { const FVector L = U->GetActorLocation(); U->Cell = GridAt(L.Y) * GridN + GridAt(L.X); Grid[U->Cell].Add(U); }
+}
+void AMobaGame::Trim(EThing T, const AMobaUnit* By, int32 Max, bool bTeam)
+{
+	TArray<AMobaThing*> L; for (AMobaThing* H : Things) if (H && H->Type == T && (bTeam ? H->Team == By->Team : H->By == By)) L.Add(H); L.Sort([](const AMobaThing& A, const AMobaThing& B) { return A.Age > B.Age; }); for (int32 i = 0; i + Max <= L.Num(); ++i) L[i]->Destroy();
+}
+/** a bolt from the sky */
+void AMobaGame::Zap(const FVector& P, float W)
+{
+	if (!Near(P)) return; const FLinearColor C(.35f, .7f, 1); Effect(5, P + FVector(0, 0, 420), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("M_Soft"), C, FVector(.16f * W, .16f * W, 8.4f), .28f); Effect(5, P + FVector(0, 0, 420), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("M_Soft"), FLinearColor::White, FVector(.06f * W, .06f * W, 8.4f), .2f); Burst(P + FVector(0, 0, 40), C, 12, 380, 8, .4f); Sfx(TEXT("MagicHit"), P, .6f);
+}
+/** one rune at a time, on either bank of the middle river, every two minutes */
+void AMobaGame::TickRunes()
+{
+	if (Clock < RuneT) return; RuneT += 120; for (AMobaThing* H : TArray<AMobaThing*>(ObjectPtrDecay(Things))) if (H && H->Type == EThing::Rune) H->Destroy();
+	static const TCHAR* N[] = {TEXT("Скорости"), TEXT("Ярости"), TEXT("Источника"), TEXT("Тени")}; const uint8 S = FMath::RandRange(0, 3); AMobaThing::PutRune(this, S, FVector(RuneAt(FMath::RandRange(0, 1)), 0)); Say(FString::Printf(TEXT("В реке руна %s"), N[S]));
 }
 void AMobaGame::OnDeath(AMobaUnit* D, AMobaUnit* K)
 {
@@ -288,7 +324,7 @@ void AMobaGame::OnDeath(AMobaUnit* D, AMobaUnit* K)
 	const int32 Win = D->Team == ETeam::Neutral ? (K && K->Team != ETeam::Neutral ? int32(K->Team) : -1) : 1 - int32(D->Team); TArray<AMobaUnit*> Close;
 	if (Win >= 0) for (AMobaUnit* H : Heroes) if (H && H->Alive() && int32(H->Team) == Win && FVector::Dist2D(H->GetActorLocation(), At) < 1400) Close.Add(H);
 	for (AMobaUnit* H : Close) H->AddXP((F.XP + (D->IsHero() ? D->Level * 30 : 0)) * (bDeny ? .4f : 1.f) * ShareXP(Close.Num()));
-	auto Pay = [&](AMobaUnit* H, float G, bool bShow = true) { H->Gold += G; if (bShow) if (AMobaPlayer* PC = PcOf(H)) PC->C_Note(0, At, int32(G)); };
+	auto Pay = [&](AMobaUnit* H, float Q) { this->Pay(H, Q, At); };
 	ShowDeath(D);
 	if ((D->IsCreep() || D->IsMonster()) && K && K->IsHero())
 	{
@@ -331,24 +367,45 @@ void AMobaGame::Ring(const FVector& P, float R, FLinearColor C, float Life, bool
 void AMobaGame::Shot(AMobaUnit* From, FVector P, AMobaUnit* At, float Dmg, FLinearColor C, float Speed)
 {
 	AMobaFx* F = GetWorld()->SpawnActor<AMobaFx>(P, FRotator::ZeroRotator); if (!F) return;
-	const bool bArrow = From->Kind == EKind::Hunter || From->Kind == EKind::Archer;
+	const bool bArrow = From->Kind == EKind::Hunter || From->Kind == EKind::Nochnitsa || From->Kind == EKind::Archer;
 	F->Mode = 1; F->From = From; F->At = At; F->Dmg = Dmg; F->Speed = Speed; F->Life = 6;
 	F->Look(bArrow ? TEXT("/Engine/BasicShapes/Cube.Cube") : TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("/Game/Materials/M_Shot.M_Shot"), C, bArrow ? FVector(.8f, .05f, .05f) : FVector(From->Kind == EKind::Tower ? .42f : .26f));
 }
-void AMobaGame::Bolt(AMobaUnit* From, FVector P, FVector Dir, float Range, float Width, float Dmg, FLinearColor C)
+AMobaFx* AMobaGame::Bolt(AMobaUnit* From, FVector P, FVector Dir, float Range, float Width, float Dmg, FLinearColor C)
 {
-	AMobaFx* F = GetWorld()->SpawnActor<AMobaFx>(P, Dir.Rotation()); if (!F) return;
+	AMobaFx* F = GetWorld()->SpawnActor<AMobaFx>(P, Dir.Rotation()); if (!F) return nullptr;
 	F->Mode = 2; F->From = From; F->Dir = Dir; F->Left = Range; F->Width = Width; F->Dmg = Dmg; F->Speed = 2200; F->Life = 5;
-	F->Look(TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Game/Materials/M_Shot.M_Shot"), C, FVector(1.7f, .11f, .11f));
+	F->Look(TEXT("/Engine/BasicShapes/Cube.Cube"), TEXT("/Game/Materials/M_Shot.M_Shot"), C, FVector(1.7f, .11f, .11f)); Bolts.RemoveAll([](const TWeakObjectPtr<AMobaFx>& W) { return !W.IsValid(); }); Bolts.Add(F); return F;
+}
+/** -MobaKit: every skill of the newer heroes is cast once at a dummy with a wounded ally near; logs what it did and photographs it with -MobaShots */
+void AMobaGame::KitTest(float Dt)
+{
+	// 1 enemy hurt, 2 enemy held, slowed, cursed or silenced, 4 ally or self helped, 8 something on the ground, 16 moved
+	static const uint8 Want[8][4] = {{1, 3, 16, 9}, {3, 8, 4, 2}, {4, 11, 4, 4}, {17, 1, 4, 4}, {9, 2, 4, 11}, {3, 4, 3, 3}, {19, 3, 8, 4}, {3, 4, 8, 12}};
+	if (KitN < 0) { for (AMobaUnit* U : TArray<AMobaUnit*>(ObjectPtrDecay(Units))) if (!U->IsBuilding()) U->Destroy(); for (auto& H : Heroes) H = nullptr; WaveT = 1e9f; RuneT = 1e9f; Camps.Reset(); KitN = 0; KitT = 99; }
+	const int32 K = KitN / 4, S = KitN % 4; if (K >= 8) { FPlatformMisc::RequestExit(false); return; }
+	static FVector From; static int32 Things0; const float Was = KitT; KitT += Dt;
+	if (Was >= 99)
+	{
+		for (auto& U : KitU) if (IsValid(U)) U->Destroy(); for (AMobaThing* H : TArray<AMobaThing*>(ObjectPtrDecay(Things))) H->Destroy(); NightT[0] = NightT[1] = 0;
+		From = FVector(FMobaMap::LaneAt(1, FMobaMap::LaneLen(1) * .5f), 0); const FVector D = (FVector(FMobaMap::LaneAt(1, FMobaMap::LaneLen(1) * .5f + 200), 0) - From).GetSafeNormal2D(); const EKind Who = EKind(K + 2); const bool bClose = Who == EKind::Valun && S == 2;
+		KitU[0] = Spawn(Who, ETeam::Blue, From); KitU[1] = Spawn(EKind::Captain, ETeam::Red, From + D * (bClose ? 130 : 300)); KitU[2] = Spawn(EKind::Hunter, ETeam::Blue, From - D * 170); for (int32 i = 0; i < 3; ++i) Heroes[i == 1 ? 5 : i] = KitU[i]; KitT = -.4f; KitGot = 0;
+		KitU[0]->Points = 40; KitU[0]->Level = 18; for (int32 i = 0; i < 4; ++i) while (KitU[0]->Learn(i)) {} KitU[0]->Mana = KitU[0]->MaxMana = 2000; if (AMobaCamera* C = Cast<AMobaCamera>(GetWorld()->GetFirstPlayerController()->GetPawn())) { C->bTour = true; C->Center(From + D * 150, true); C->Want = 1300; } return;
+	}
+	AMobaUnit *A = KitU[0], *E = KitU[1], *F = KitU[2]; if (Was < 0) { if (KitT >= 0) { E->HP = E->MaxHP; A->HP = A->MaxHP * .7f; F->HP = F->MaxHP * .5f; if (S == 1 && A->Kind == EKind::Rubaka) A->OrderAttack(E); From = A->GetActorLocation(); Things0 = Things.Num(); const bool bAlly = (Want[K][S] & 4) && !(Want[K][S] & 1); if (!A->Cast(S, bAlly ? F->GetActorLocation() : E->GetActorLocation())) KitGot = 128; if (S == 1 && A->Kind == EKind::Rubaka) A->OrderAttack(E); if (S == 2 && A->Kind == EKind::Travnitsa) KitT = 0; } return; }
+	if (E->HP < E->MaxHP - 8) KitGot |= 1; if (E->StunT > 0 || E->SlowT > 0 || E->RootT > 0 || E->SilenceT > 0 || E->VulnT > 0 || E->MarkT > 0) KitGot |= 2; if (Things.Num() > Things0) KitGot |= 8; if (FVector::Dist2D(From, A->GetActorLocation()) > 90) KitGot |= 16;
+	for (AMobaUnit* U : {A, F}) if (U->HasteT > 0 || U->Shield > 0 || U->GuardT > 0 || U->EvadeT > 0 || U->HideT > 0 || U->DeathlessT > 0 || U->RageT > 0 || (U == F && U->HP > U->MaxHP * .56f)) KitGot |= 4;
+	if (Was < .85f && KitT >= .85f && FParse::Param(FCommandLine::Get(), TEXT("MobaShots"))) FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("kit_%s_%d.png"), Def(A->Kind).Asset, S), true, false);
+	if (KitT > 2.4f) { UE_LOG(LogMoba, Display, TEXT("MOBA TICK kit %s %d %s: did %d, wanted %d %s"), Def(A->Kind).Asset, S, Ability(A->Kind, S).Title, KitGot, Want[K][S], (KitGot & Want[K][S]) == Want[K][S] ? TEXT("OK") : TEXT("FAIL")); ++KitN; KitT = 99; }
 }
 /** -MobaAuto: bots play both heroes, progress goes to the log, the process exits when the match ends */
 void AMobaGame::AutoTest(float Dt)
 {
 	auto Line = [&](const TCHAR* Tag)
 	{
-		FString S; for (int32 t = 0; t < 2; ++t) { S += t ? TEXT(" | red") : TEXT(" | blue"); for (int32 i = 0; i < 5; ++i) if (AMobaUnit* H = Heroes[t * 5 + i]) S += FString::Printf(TEXT(" %s%d:%d/%d/%d"), H->Kind == EKind::Captain ? TEXT("C") : TEXT("H"), H->Level, H->Kills, H->Deaths, H->LastHits); }
+		FString S; for (int32 t = 0; t < 2; ++t) { S += t ? TEXT(" | red") : TEXT(" | blue"); for (int32 i = 0; i < 5; ++i) if (AMobaUnit* H = Heroes[t * 5 + i]) S += FString::Printf(TEXT(" %s%d:%d/%d/%d"), *FString(Def(H->Kind).Asset).Left(3), H->Level, H->Kills, H->Deaths, H->LastHits); }
 		int32 B[2] = {0, 0}, C[3] = {0, 0, 0}; for (AMobaUnit* U : Units) if (U && U->Alive()) { if (U->IsBuilding()) ++B[int32(U->Team)]; else if (!U->IsHero()) ++C[int32(U->Team)]; }
-		UE_LOG(LogMoba, Display, TEXT("MOBA %s t=%.0f wave %d score %d-%d buildings %d-%d creeps %d-%d monsters %d boss %d trophy %s%s"), Tag, Clock, Wave, Score[0], Score[1], B[0], B[1], C[0], C[1], C[2], BossN, (TrophyOwner != nullptr) ? (TrophyOwner->Team == ETeam::Blue ? TEXT("blue") : TEXT("red")) : bTrophyOnGround ? TEXT("ground") : TEXT("-"), *S);
+		UE_LOG(LogMoba, Display, TEXT("MOBA %s t=%.0f ganks %d wave %d score %d-%d buildings %d-%d creeps %d-%d monsters %d boss %d trophy %s%s"), Tag, Clock, Ganks, Wave, Score[0], Score[1], B[0], B[1], C[0], C[1], C[2], BossN, (TrophyOwner != nullptr) ? (TrophyOwner->Team == ETeam::Blue ? TEXT("blue") : TEXT("red")) : bTrophyOnGround ? TEXT("ground") : TEXT("-"), *S);
 	};
 	if (Phase == EPhase::Play && Clock > Minute * 60) { ++Minute; Line(TEXT("TICK")); }
 	// -MobaTour: flies over the sights of the map and photographs them
@@ -396,13 +453,13 @@ void AMobaFx::Tick(float Dt)
 	{
 		AMobaUnit* U = At.Get(); if (!U || !U->Alive()) { Destroy(); return; }
 		const FVector To = U->GetActorLocation() + FVector(0, 0, Def(U->Kind).Height * .55f), D = To - GetActorLocation();
-		if (D.Size() <= Speed * Dt + 20) { if (AMobaGame* G = AMobaGame::Of(this)) { G->Burst(GetActorLocation(), Color, 7, 220, 7, .32f, .7f); G->Sfx(!From.IsValid() || From->Kind == EKind::Hunter || From->Kind == EKind::Archer ? TEXT("ArrowHit") : TEXT("MagicHit"), GetActorLocation(), From.IsValid() && From->IsHero() ? .8f : .35f); } U->TakeHit(Dmg, From.Get()); Destroy(); return; }
+		if (D.Size() <= Speed * Dt + 20) { if (AMobaGame* G = AMobaGame::Of(this)) { G->Burst(GetActorLocation(), Color, 7, 220, 7, .32f, .7f); G->Sfx(!From.IsValid() || From->Kind == EKind::Hunter || From->Kind == EKind::Archer || From->Kind == EKind::Nochnitsa ? TEXT("ArrowHit") : TEXT("MagicHit"), GetActorLocation(), From.IsValid() && From->IsHero() ? .8f : .35f); } U->TakeHit(Dmg, From.Get(), true); Destroy(); return; }
 		SetActorLocationAndRotation(GetActorLocation() + D.GetSafeNormal() * Speed * Dt, D.Rotation()); return;
 	}
 	const FVector A = GetActorLocation(), B = A + Dir * Speed * Dt; SetActorLocation(B);
 	AMobaUnit* F = From.Get(); AMobaGame* G = AMobaGame::Of(this); if (!F || !G) { Destroy(); return; }
 	for (AMobaUnit* U : TArray<AMobaUnit*>(ObjectPtrDecay(G->Units)))
-		if (U && U->Alive() && U->Team != F->Team && !U->IsBuilding() && !Struck.Contains(U) && FMath::PointDistToSegment(U->GetActorLocation() * FVector(1, 1, 0), FVector(A.X, A.Y, 0), FVector(B.X, B.Y, 0)) < Width + Def(U->Kind).Radius) { Struck.Add(U); G->Burst(U->GetActorLocation() + FVector(0, 0, 80), Color, 12, 380, 10, .4f); G->Sfx(TEXT("ArrowHit"), U->GetActorLocation()); G->Shake(U->GetActorLocation(), .12f); U->TakeHit(Dmg, F); }
+		if (U && U->Alive() && U->Team != F->Team && !U->IsBuilding() && !Struck.Contains(U) && FMath::PointDistToSegment(U->GetActorLocation() * FVector(1, 1, 0), FVector(A.X, A.Y, 0), FVector(B.X, B.Y, 0)) < Width + Def(U->Kind).Radius) { Struck.Add(U); G->Burst(U->GetActorLocation() + FVector(0, 0, 80), Color, 12, 380, 10, .4f); G->Sfx(TEXT("ArrowHit"), U->GetActorLocation()); G->Shake(U->GetActorLocation(), .12f); if (Tag) F->BoltHit(U, Tag, Dmg); U->TakeHit(Dmg, F); if (bFirst) { Destroy(); return; } }
 	if ((TrailT -= Dt) <= 0) { TrailT = .025f; G->Burst(GetActorLocation(), Color, 2, 45, 9, .35f, .3f); }
 	if ((Left -= Speed * Dt) <= 0) Destroy();
 }

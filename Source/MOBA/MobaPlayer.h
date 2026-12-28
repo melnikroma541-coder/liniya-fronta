@@ -6,8 +6,8 @@
 #include "MobaPlayer.generated.h"
 class AMobaGame;
 
-/** everything a key can do, in the order of the settings page; 0-3 are the skills, Buy1-6 the shop */
-enum EAct { SkillQ, SkillW, SkillE, SkillR, Buy1, Buy2, Buy3, Buy4, Buy5, Buy6, Stop, Center, Follow, CamUp, CamDown, CamLeft, CamRight, Scores, Mute, ActNum };
+/** everything a key can do, in the order of the settings page; 0-3 are the skills, Item1-6 the bag */
+enum EAct { SkillQ, SkillW, SkillE, SkillR, Item1, Item2, Item3, Item4, Item5, Item6, Shop, Stop, Center, Follow, CamUp, CamDown, CamLeft, CamRight, Scores, Mute, ActNum };
 /** numbers of the settings page, see Opts in the .cpp for names and limits */
 enum EOpt { Vol, VolFx, VolUi, CamSpeed, Edge, Quality, Scale, FpsCap, ShowFps, OptNum };
 
@@ -39,7 +39,11 @@ public:
 	UFUNCTION(Server, Reliable) void S_Cast(uint8 Slot, FVector_NetQuantize P);
 	UFUNCTION(Server, Reliable) void S_Buy(uint8 What);
 	UFUNCTION(Server, Reliable) void S_Learn(uint8 Slot);
-	UFUNCTION(Server, Reliable) void S_Seat(uint8 Hero, uint8 Side);
+	UFUNCTION(Server, Reliable) void S_Use(uint8 Slot, FVector_NetQuantize P);
+	UFUNCTION(Server, Reliable) void S_Sell(uint8 Slot);
+	UFUNCTION(Server, Reliable) void S_Swap(uint8 A, uint8 B);
+	UFUNCTION(Server, Reliable) void S_Bots(uint8 Level);
+	UFUNCTION(Server, Reliable) void S_Seat(uint8 Hero, uint8 Side, uint8 Part, bool bPicked);
 	UFUNCTION(Server, Reliable) void S_Start();
 	UFUNCTION(Server, Unreliable) void S_Eye(FVector_NetQuantize P);
 	UFUNCTION(Client, Reliable) void C_Say(const FString& S);
@@ -51,6 +55,7 @@ public:
 	class AMobaSeat* Seat() const;
 	void Graphics();
 	FKey Keys[ActNum]; int32 Opt[OptNum]; int32 Tab = 0, Wait = -1; FString KeyNote;   // Wait: the action whose new key we are listening for
+	bool bShop = false; int32 ShopTab = 1, Held_ = -1;   // Held_: the bag slot picked up with the mouse
 	void Rebind(int32 Act, const FKey& Key);
 	void Defaults(int32 OfTab);
 	FString Label(int32 Act) const;
@@ -87,7 +92,7 @@ private:
 	void Fill(float X, float Y, float W, float H, float V, FLinearColor C, float Ghost = -1);              // glossy bar
 	void Box(float X, float Y, float W, float H, FLinearColor C);
 	void Button(int32 Id, float X, float Y, float W, float H, const FString& Key, const FString& Title, const FString& Sub, bool bOn, float Cover = 0);
-	void Menu(AMobaGame* G, class AMobaPlayer* PC); void Options(AMobaGame* G, class AMobaPlayer* PC); void Score(AMobaGame* G, float Y);
+	void Menu(AMobaGame* G, class AMobaPlayer* PC); void Options(AMobaGame* G, class AMobaPlayer* PC); void Store(AMobaGame* G, AMobaUnit* Me, class AMobaPlayer* PC); void Score(AMobaGame* G, float Y);
 	void Bars(AMobaGame* G, AMobaUnit* Me); void Panel(AMobaGame* G, AMobaUnit* Me); void Map(AMobaGame* G);
 	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> Icons;
 	FBox2D MapBox;

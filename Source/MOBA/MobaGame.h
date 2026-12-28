@@ -6,7 +6,8 @@
 #include "MobaMap.h"
 #include "MobaGame.generated.h"
 
-constexpr float ForestOpens = 300, BossWakes = 480;   // seconds of the match
+enum class EThing : uint8;
+constexpr float ForestOpens = 300, BossWakes = 480, TeamUp = 960;   // seconds of the match
 /** part of the experience each of N heroes nearby gets: alone is fastest, a pair is no punishment */
 inline float ShareXP(int32 N) { static const float S[] = {0, 1, .65f, .45f, .35f, .28f}; return S[FMath::Clamp(N, 0, 5)]; }
 UENUM() enum class EPhase : uint8 { Select, Play, Over };
@@ -21,6 +22,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	UPROPERTY(Replicated) uint8 Hero = 0;
 	UPROPERTY(Replicated) uint8 Side = 0;
+	UPROPERTY(Replicated) uint8 Part = 2; UPROPERTY(Replicated) bool bRolePicked = false;
 	UPROPERTY(Replicated) int32 Slot = -1;
 	UPROPERTY(Replicated) bool bHost = false;
 };
@@ -54,13 +56,26 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float Dt) override;
 	void StartMatch_();
+	// everything within reach, found through a grid instead of the whole list
+	static constexpr int32 GridN = 44; TArray<AMobaUnit*> Grid[GridN * GridN]; void Regrid();
+	static int32 GridAt(double V) { return FMath::Clamp(int32((V / (2 * FMobaMap::Half) + .5) * GridN), 0, GridN - 1); }
+	template <typename F> void Around(const FVector& P, float R, F&& Do) const
+	{
+		const float Q = R + 310; const int32 X0 = GridAt(P.X - Q), X1 = GridAt(P.X + Q), Y0 = GridAt(P.Y - Q), Y1 = GridAt(P.Y + Q); TArray<AMobaUnit*, TInlineAllocator<64>> L;
+		for (int32 y = Y0; y <= Y1; ++y) for (int32 x = X0; x <= X1; ++x) for (AMobaUnit* U : Grid[y * GridN + x]) if (U && U->Alive() && FVector::Dist2D(P, U->GetActorLocation()) < R + Def(U->Kind).Radius) L.Add(U);
+		for (AMobaUnit* U : L) if (U->Alive()) Do(U);
+	}
+	UPROPERTY() TArray<TObjectPtr<class AMobaThing>> Things; void Trim(EThing T, const AMobaUnit* By, int32 Max, bool bTeam = false);   // drops the oldest above the limit
+	void Pay(AMobaUnit* H, float Gold, const FVector& At, bool bShow = true); void Zap(const FVector& P, float Width = 1.3f); void TickRunes();
+	UPROPERTY(Replicated) float NightT[2] = {0, 0}; UPROPERTY(Replicated) int32 Stock[2] = {2, 2}; float StockT[2] = {0, 0}; float RuneT = 120; UPROPERTY(Replicated) uint8 BotLevel = 1; int32 Ganks = 0; TArray<TWeakObjectPtr<class AMobaFx>> Bolts;
+	static FVector2D RuneAt(int32 I) { return FMobaMap::Snap(FMobaMap::Pit(I) * .52); }
 	void OnDeath(AMobaUnit* Dead, AMobaUnit* Killer);
 	void Say(const FString& S);                     // host: to everyone
 	void Hear(const FString& S) { Feed.Insert({S, Clock}, 0); if (Feed.Num() > 5) Feed.SetNum(5); }
 	void Float(const FVector& P, const FString& S, FLinearColor C, float Size = 18) { Texts.Add({P, S, C, 0, Size}); }
 	void Ring(const FVector& P, float R, FLinearColor C, float Life = .45f, bool bFill = false);
 	void Shot(AMobaUnit* From, FVector P, AMobaUnit* At, float Dmg, FLinearColor C, float Speed);
-	void Bolt(AMobaUnit* From, FVector P, FVector Dir, float Range, float Width, float Dmg, FLinearColor C);
+	class AMobaFx* Bolt(AMobaUnit* From, FVector P, FVector Dir, float Range, float Width, float Dmg, FLinearColor C);
 	AMobaUnit* Spawn(EKind K, ETeam T, FVector P);
 	void Sfx(const TCHAR* Name, const FVector& P, float Volume = 1, float Vary = .08f);   // in the world
 	void Ui(const TCHAR* Name, float Volume = 1);                                          // flat
@@ -114,7 +129,7 @@ private:
 public:
 	void Alarm(AMobaUnit* Building);
 private:
-	void AutoTest(float Dt);
+	void AutoTest(float Dt); void KitTest(float Dt); int32 KitN = -1; float KitT = 99; uint8 KitGot = 0; TObjectPtr<AMobaUnit> KitU[3];
 	TMap<FString, int32> Snapped; float SnapT = 0; FString SnapName;
 	double StartReal = 0; float Limit = 0; int32 Minute = 0, ShotN = 0; float NextShot = 0;
 };
@@ -145,6 +160,7 @@ public:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Mat;
 	TWeakObjectPtr<AMobaUnit> From, At;
 	TArray<TWeakObjectPtr<AMobaUnit>> Struck;
+	uint8 Tag = 0; bool bFirst = false;   // bolts: what a hit does, stops at the first target
 	int32 Mode = 0; // 0 ring, 1 homing, 2 bolt, 3 fade in place (Spin deg/s, follows From), 4 fall, 5 pillar
 	float Spin = 0, TrailT = 0; FVector Base = FVector::OneVector;
 	float Life = .45f, Age = 0, Dmg = 0, Speed = 0, Left = 0, Width = 0, Size = 1;

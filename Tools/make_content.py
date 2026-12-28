@@ -200,6 +200,12 @@ def skins():
 def hero():
     """characters with their textures and icons, nothing else touched: ONLY=hero HERO=Gromnitsa,Top"""
     for n in os.environ['HERO'].split(','): one_hero(n)
+def things():
+    """ward, trap, flower, owl, rune"""
+    for n in ('Ward', 'Trap', 'Flower', 'Owl', 'Rune'):
+        imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures')
+        for a in imp(f'{ROOT}Art/Textures/T_{n}_MK.png', '/Game/Textures'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
+        m = [a for a in imp(f'{SRC}/SM_{n}.fbx', '/Game/Models/Static', ui('sm')) if isinstance(a, E.StaticMesh)][0]; m.set_editor_property('static_materials', dress(m.static_materials)); EAL.save_loaded_asset(m); relief(n); log('thing', n)
 def painted(): icons('I_G_*.png', 'I_Rune_*.png')
 def one_hero(n):
     d = f'{SRC}/Characters/{n}/'; imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures')

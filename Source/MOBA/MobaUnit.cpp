@@ -2,6 +2,7 @@
 #include "MobaGame.h"
 #include "MobaAnim.h"
 #include "MobaPlayer.h"
+#include "MobaThing.h"
 #include "Net/UnrealNetwork.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -17,22 +18,30 @@ const FUnitDef& Def(EKind K)
 	static const FUnitDef D[] = {
 		//  title            asset           HP   +lvl Dmg  +lvl  int   range speed rad  h    gold xp  hit    anim  ranged
 		{TEXT("Капитан"),    TEXT("Captain"),      800, 95, 58, 4.4f, 1.25f, 95, 370, 48, 220, 0, 180, 12 / 30.f, 2.58f, false},
-		{TEXT("Охотник"),    TEXT("Hunter"),       550, 60, 43, 3.6f, 1.30f, 460, 355, 42, 200, 0, 180, 15 / 30.f, 3.09f, true},
-		{TEXT("Мечник"),     TEXT("Creep_Sword"),  420, 0, 17, 0, 1.10f, 40, 310, 34, 117, 38, 55, 11 / 30.f, 2.0f, false},
-		{TEXT("Маг"),        TEXT("Creep_Mage"),   260, 0, 24, 0, 1.40f, 420, 310, 32, 117, 46, 65, 12 / 30.f, 2.0f, true},
-		{TEXT("Щитовик"),    TEXT("Creep_Shield"), 780, 0, 14, 0, 1.20f, 40, 310, 38, 117, 70, 75, 9 / 30.f, 2.0f, false},
-		{TEXT("Лучник"),     TEXT("Creep_Archer"), 300, 0, 32, 0, 1.40f, 480, 310, 32, 117, 68, 75, 13 / 30.f, 2.0f, true},
+		{TEXT("Охотник"),    TEXT("Hunter"),       530, 58, 41, 3.4f, 1.30f, 460, 355, 42, 200, 0, 180, 15 / 30.f, 3.09f, true},
+		{TEXT("Громница"),   TEXT("Gromnitsa"),    520, 55, 46, 3.0f, 1.45f, 500, 345, 42, 206, 0, 180, 13 / 30.f, 3.17f, true},
+		{TEXT("Ловчий"),     TEXT("Lovchiy"),      680, 78, 52, 4.0f, 1.30f, 110, 365, 44, 208, 0, 180, 10 / 30.f, 3.5f, false},
+		{TEXT("Лекарь"),     TEXT("Lekar"),        600, 66, 42, 3.0f, 1.40f, 400, 350, 46, 192, 0, 180, 13 / 30.f, 2.5f, true},
+		{TEXT("Рубака"),     TEXT("Rubaka"),       700, 78, 54, 4.4f, 1.15f, 110, 370, 42, 210, 0, 180, 10 / 30.f, 3.5f, false},
+		{TEXT("Топь"),       TEXT("Top"),          540, 58, 45, 3.2f, 1.40f, 470, 345, 46, 212, 0, 180, 13 / 30.f, 2.5f, true},
+		{TEXT("Валун"),      TEXT("Valun"),        940, 108, 60, 4.2f, 1.35f, 105, 360, 60, 235, 0, 180, 15 / 30.f, 1.82f, false},
+		{TEXT("Ночница"),    TEXT("Nochnitsa"),    580, 64, 47, 3.5f, 1.35f, 430, 360, 42, 208, 0, 180, 10 / 30.f, 3.5f, true},
+		{TEXT("Травница"),   TEXT("Travnitsa"),    560, 62, 40, 3.0f, 1.40f, 420, 350, 46, 180, 0, 180, 13 / 30.f, 2.5f, true},
+		{TEXT("Мечник"),     TEXT("Creep_Sword"),  420, 0, 17, 0, 1.10f, 40, 310, 34, 117, 24, 37, 11 / 30.f, 2.0f, false},
+		{TEXT("Маг"),        TEXT("Creep_Mage"),   260, 0, 24, 0, 1.40f, 420, 310, 32, 117, 32, 41, 12 / 30.f, 2.0f, true},
+		{TEXT("Щитовик"),    TEXT("Creep_Shield"), 780, 0, 14, 0, 1.20f, 40, 310, 38, 117, 55, 60, 9 / 30.f, 2.0f, false},
+		{TEXT("Лучник"),     TEXT("Creep_Archer"), 300, 0, 32, 0, 1.40f, 480, 310, 32, 117, 52, 60, 13 / 30.f, 2.0f, true},
 		{TEXT("Знаменосец"), TEXT("Creep_Banner"), 460, 0, 14, 0, 1.30f, 60, 310, 34, 117, 80, 80, 11 / 30.f, 2.0f, false},
 		{TEXT("Древень"),    TEXT("Sprout"),       360, 0, 22, 0, 1.20f, 40, 300, 38, 135, 34, 48, 11 / 30.f, 2.2f, false},
 		{TEXT("Голем"),      TEXT("Golem"),       1050, 0, 46, 0, 1.70f, 60, 270, 62, 235, 95, 130, 20 / 30.f, 1.4f, false},
 		{TEXT("Каменный страж"), TEXT("Boss"),    3800, 0, 95, 0, 1.90f, 90, 300, 115, 430, 150, 500, 20 / 30.f, 2.4f, false},
-		{TEXT("Башня"),      TEXT("SM_Tower"),    2900, 0, 92, 0, 1.10f, 560, 0, 185, 600, 0, 120, 0, 1, true},
-		{TEXT("Трон"),       TEXT("SM_Throne"),   4200, 0, 0, 0, 1.00f, 0, 0, 300, 450, 0, 0, 0, 1, false}};
+		{TEXT("Башня"),      TEXT("SM_Tower"),    5800, 0, 120, 0, 1.10f, 560, 0, 185, 600, 0, 120, 0, 1, true},
+		{TEXT("Трон"),       TEXT("SM_Throne"),   8500, 0, 0, 0, 1.00f, 0, 0, 300, 450, 0, 0, 0, 1, false}};
 	return D[int32(K)];
 }
 const FAbilityDef& Ability(EKind Hero, int32 S)
 {
-	static const FAbilityDef A[2][4] = {
+	static const FAbilityDef A[HeroNum][4] = {
 		{{TEXT("Удар щитом"), TEXT("Рывок вперёд, урон и оглушение"), TEXT("Ability1_ShieldBash"), TEXT("ударная волна бьёт вдвое дальше"), 9, 70, 260, 195, {10 / 30.f}, false},
 		 {TEXT("Обвал"), TEXT("Прыжок с молотом: урон по площади и замедление"), TEXT("Ability2_HammerSlam"), TEXT("через мгновение земля содрогается ещё раз"), 13, 90, 520, 295, {19 / 30.f}, false},
 		 {TEXT("Боевой клич"), TEXT("Меньше урона по тебе, больше урона у крипов рядом"), TEXT("Ability3_WarCry"), TEXT("клич лечит тебя и союзников рядом"), 18, 60, 0, 650, {13 / 30.f}, false},
@@ -40,7 +49,39 @@ const FAbilityDef& Ability(EKind Hero, int32 S)
 		{{TEXT("Мощный выстрел"), TEXT("Стрела пробивает всех на линии"), TEXT("Ability1_PowerShot"), TEXT("летят сразу три стрелы веером"), 9, 75, 1250, 80, {1.0f}, false},
 		 {TEXT("Дождь стрел"), TEXT("Стрелы накрывают область и замедляют"), TEXT("Ability2_ArrowRain"), TEXT("дождь идёт почти вдвое дольше"), 14, 90, 900, 305, {.8f}, false},
 		 {TEXT("Перекат"), TEXT("Рывок; следующая атака сильнее на 60%"), TEXT("Ability3_DodgeRoll"), TEXT("усиливает три атаки вместо одной"), 11, 45, 430, 0, {.05f}, false},
-		 {TEXT("Тройной выстрел"), TEXT("Три пробивающие стрелы подряд"), TEXT("Ultimate_TripleShot"), TEXT("пять стрел вместо трёх"), 60, 140, 1400, 90, {16 / 30.f, 26 / 30.f, 36 / 30.f}, false}}};
+		 {TEXT("Тройной выстрел"), TEXT("Три пробивающие стрелы подряд"), TEXT("Ultimate_TripleShot"), TEXT("пять стрел вместо трёх"), 60, 140, 1400, 90, {16 / 30.f, 26 / 30.f, 36 / 30.f}, false}},
+		{{TEXT("Искра"), TEXT("Снаряд бьёт первого врага на пути"), TEXT("Ability1_Spark"), TEXT("перескакивает ещё на двух врагов рядом"), 8, 80, 950, 60, {10 / 30.f}, false},
+		 {TEXT("Столб молнии"), TEXT("Через мгновение бьёт в точку: урон и оглушение"), TEXT("Ability2_Pillar"), TEXT("рядом бьёт второй столб"), 14, 100, 800, 240, {16 / 30.f}, false},
+		 {TEXT("Разряд"), TEXT("Мгновенный скачок"), TEXT("Ability3_Blink"), TEXT("на старом месте взрыв"), 13, 55, 450, 0, {5 / 30.f}, false},
+		 {TEXT("Гроза"), TEXT("5 секунд туча идёт за тобой и бьёт врагов рядом"), TEXT("Ultimate_Storm"), TEXT("удары замедляют"), 80, 180, 0, 600, {16 / 30.f}, true}},
+		{{TEXT("Аркан"), TEXT("Верёвка притягивает первого врага на пути"), TEXT("Ability1"), TEXT("попадание возвращает половину перезарядки"), 16, 100, 900, 55, {10 / 30.f}, false},
+		 {TEXT("Капкан"), TEXT("Тайная ловушка на минуту, до трёх сразу. Держит на месте"), TEXT("Ability2"), TEXT("ловит всех рядом"), 12, 60, 500, 95, {16 / 30.f}, false},
+		 {TEXT("Тайная тропа"), TEXT("Ты и союзники рядом бежите быстрее"), TEXT("Ability3"), TEXT("снимает замедления"), 20, 70, 0, 700, {5 / 30.f}, true},
+		 {TEXT("Большая охота"), TEXT("Метка: враг виден сквозь туман и получает больше урона"), TEXT("Ultimate"), TEXT("убийство цели сразу возвращает Аркан"), 90, 140, 1200, 0, {16 / 30.f}, false}},
+		{{TEXT("Перевязка"), TEXT("Лечит союзника у курсора или тебя"), TEXT("Ability1"), TEXT("лечит и второго раненого рядом"), 10, 80, 700, 0, {10 / 30.f}, false},
+		 {TEXT("Едкая склянка"), TEXT("Область: урон, замедление, враги бьют слабее"), TEXT("Ability2"), TEXT("держится 5 секунд"), 14, 85, 800, 280, {10 / 30.f}, false},
+		 {TEXT("Нашатырь"), TEXT("Снимает с союзника оглушение, корни и немоту, ускоряет"), TEXT("Ability3"), TEXT("ненадолго защищает от нового контроля"), 18, 60, 700, 0, {5 / 30.f}, true},
+		 {TEXT("Не сегодня"), TEXT("Союзник несколько секунд не может умереть"), TEXT("Ultimate"), TEXT("в конце лечит на 30% здоровья"), 120, 160, 800, 0, {16 / 30.f}, false}},
+		{{TEXT("Выпад"), TEXT("Рывок, урон всем на пути"), TEXT("Ability1"), TEXT("убийство героя сразу возвращает выпад"), 10, 50, 380, 90, {4 / 30.f}, false},
+		 {TEXT("Рваные раны"), TEXT("Следующие три атаки вызывают кровотечение"), TEXT("Ability2"), TEXT("половина кровотечения лечит"), 12, 60, 0, 0, {7 / 30.f}, true},
+		 {TEXT("Парирование"), TEXT("Обычные атаки по тебе не попадают"), TEXT("Ability3"), TEXT("потом бежишь быстрее"), 18, 60, 0, 0, {4 / 30.f}, true},
+		 {TEXT("Кровавая пляска"), TEXT("Атакуешь на 60% быстрее и лечишься от урона"), TEXT("Ultimate"), TEXT("убийство героя продлевает на 3 секунды"), 80, 150, 0, 230, {10 / 30.f}, true}},
+		{{TEXT("Гнилая лужа"), TEXT("Лужа ранит всех, кто в ней стоит"), TEXT("Ability1"), TEXT("в конце взрывается"), 8, 80, 750, 220, {16 / 30.f}, false},
+		 {TEXT("Проклятие"), TEXT("Враг получает больше урона и замедлен"), TEXT("Ability2"), TEXT("после смерти цели переходит на соседа"), 14, 85, 650, 0, {10 / 30.f}, false},
+		 {TEXT("Туманный шаг"), TEXT("Невидимость и скорость, атака прерывает"), TEXT("Ability3"), TEXT("следующий навык сильнее на 30%"), 18, 70, 0, 0, {5 / 30.f}, true},
+		 {TEXT("Трясина"), TEXT("Большое болото: урон и замедление, а кто задержался, застревает"), TEXT("Ultimate"), TEXT("затягивает к середине"), 85, 180, 900, 450, {16 / 30.f}, false}},
+		{{TEXT("Обломок"), TEXT("Бросает камень: урон и замедление"), TEXT("Ability1"), TEXT("раскалывается и бьёт всех за целью"), 10, 75, 800, 110, {14 / 30.f}, false},
+		 {TEXT("Каменная кожа"), TEXT("Получаешь на 40% меньше урона"), TEXT("Ability2"), TEXT("в конце разлетаются осколки"), 18, 60, 0, 300, {8 / 30.f}, true},
+		 {TEXT("Швырок"), TEXT("Хватает врага вплотную и бросает в сторону курсора"), TEXT("Ability3"), TEXT("оглушает тех, в кого попал"), 16, 90, 0, 170, {9 / 30.f, 20 / 30.f}, false},
+		 {TEXT("Землетрясение"), TEXT("Три волны вокруг, последняя оглушает"), TEXT("Ultimate"), TEXT("радиус больше на треть"), 90, 160, 0, 450, {16 / 30.f, 28 / 30.f, 43 / 30.f}, false}},
+		{{TEXT("Пике"), TEXT("Взлетает и падает в точку: урон и замедление"), TEXT("Ability1"), TEXT("приземление оглушает"), 13, 80, 600, 220, {17 / 30.f}, false},
+		 {TEXT("Совиный крик"), TEXT("Вокруг тебя урон и немота на 2 секунды"), TEXT("Ability2"), TEXT("радиус больше на треть"), 15, 90, 0, 350, {5 / 30.f}, false},
+		 {TEXT("Ночной глаз"), TEXT("Сова 8 секунд показывает местность, дозоры и капканы"), TEXT("Ability3"), TEXT("две совы сразу"), 25, 50, 1800, 900, {10 / 30.f}, false},
+		 {TEXT("Полночь"), TEXT("Враги видят вдвое ближе, твоя команда бежит быстрее"), TEXT("Ultimate"), TEXT("первый удар каждого союзника сильнее"), 110, 150, 0, 900, {16 / 30.f}, false}},
+		{{TEXT("Цепкие корни"), TEXT("Корни бегут по земле и держат первого врага"), TEXT("Ability1"), TEXT("держит всех на линии"), 14, 90, 800, 60, {16 / 30.f}, false},
+		 {TEXT("Кора"), TEXT("Щит на союзнике у курсора или на тебе"), TEXT("Ability2"), TEXT("лопаясь, замедляет врагов рядом"), 14, 80, 700, 0, {10 / 30.f}, false},
+		 {TEXT("Целебный цветок"), TEXT("Раненый союзник наступит и вылечится. До трёх сразу"), TEXT("Ability3"), TEXT("лечит всех рядом"), 12, 60, 600, 95, {16 / 30.f}, false},
+		 {TEXT("Сердце рощи"), TEXT("6 секунд союзники рядом быстро лечатся"), TEXT("Ultimate"), TEXT("и получают меньше урона"), 95, 170, 0, 500, {16 / 30.f}, false}}};
 	return A[int32(Hero)][S];
 }
 static const FLinearColor TeamGlow(ETeam T) { return T == ETeam::Blue ? FLinearColor(.1f, .8f, 1) : FLinearColor(1, .25f, .08f); }
@@ -60,11 +101,12 @@ void AMobaUnit::SetupLook()
 	const FString N = Def(Kind).Asset; UMeshComponent* C = Body; Mats.Reset();
 	if (IsBuilding()) { Shell->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Models/Static/%s.%s"), *N, *N))); C = Shell; }
 	else Body->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Models/%s/SK_%s.SK_%s"), *N, *N, *N)));
+	const bool bLeafy = Kind == EKind::Hunter || Kind >= EKind::Top && Kind <= EKind::Travnitsa;   // forest heroes turn autumn on the red side
 	C->EmptyOverrideMaterials();   // a guest builds the unit before its kind arrives: drop the look of the default kind
 	for (int32 i = 0; i < C->GetNumMaterials(); ++i)
 		if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(i))
 		{
-			M->SetScalarParameterValue("TeamAmt", Team == ETeam::Red && Kind != EKind::Hunter ? 1 : 0); M->SetScalarParameterValue("TeamLeaf", Team == ETeam::Red && Kind == EKind::Hunter ? 1 : 0); Mats.Add(M);
+			M->SetScalarParameterValue("TeamAmt", Team == ETeam::Red && !bLeafy ? 1 : 0); M->SetScalarParameterValue("TeamLeaf", Team == ETeam::Red && bLeafy ? 1 : 0); Mats.Add(M);
 		}
 }
 bool AMobaUnit::Wears() const { FString N = Def(Kind).Asset; N.RemoveFromStart(TEXT("SM_")); for (const auto& M : Mats) if (!M || !M->Parent || !M->Parent->GetName().StartsWith(TEXT("MI_") + N)) return false; return Mats.Num() > 0; }
@@ -78,15 +120,17 @@ void AMobaUnit::BeginPlay()
 	if (!HasAuthority() && !IsBuilding()) { SetActorLocation(FMobaMap::Ground(FVector2D(Pose.X, Pose.Y))); if (!Alive()) DeadT = 9; }
 	if (!IsBuilding()) { Body->SetAnimationMode(EAnimationMode::AnimationBlueprint); Body->SetAnimInstanceClass(UMobaAnim::StaticClass()); Anim(TEXT("Idle"), true); }
 }
-void AMobaUnit::EndPlay(const EEndPlayReason::Type R) { if (AMobaGame* G = Game()) G->Units.Remove(this); Super::EndPlay(R); }
+void AMobaUnit::EndPlay(const EEndPlayReason::Type R) { if (AMobaGame* G = Game()) { G->Units.Remove(this); if (Cell >= 0) G->Grid[Cell].Remove(this); } Super::EndPlay(R); }
 
-static const TCHAR* Clips[] = {TEXT("Idle"), TEXT("Run"), TEXT("RunLeft"), TEXT("RunRight"), TEXT("TurnLeft"), TEXT("TurnRight"), TEXT("Stun"), TEXT("Attack"), TEXT("Death"), TEXT("Ability1_ShieldBash"), TEXT("Ability2_HammerSlam"), TEXT("Ability3_WarCry"), TEXT("Ultimate_Whirlwind"), TEXT("Ability1_PowerShot"), TEXT("Ability2_ArrowRain"), TEXT("Ability3_DodgeRoll"), TEXT("Ultimate_TripleShot")};
+static const TCHAR* Clips[] = {TEXT("Idle"), TEXT("Run"), TEXT("RunLeft"), TEXT("RunRight"), TEXT("TurnLeft"), TEXT("TurnRight"), TEXT("Stun"), TEXT("Attack"), TEXT("Death"), TEXT("Ability1_ShieldBash"), TEXT("Ability2_HammerSlam"), TEXT("Ability3_WarCry"), TEXT("Ultimate_Whirlwind"), TEXT("Ability1_PowerShot"), TEXT("Ability2_ArrowRain"), TEXT("Ability3_DodgeRoll"), TEXT("Ultimate_TripleShot"), TEXT("Ability1_Spark"), TEXT("Ability2_Pillar"), TEXT("Ability3_Blink"), TEXT("Ultimate_Storm"), TEXT("Ability1"), TEXT("Ability2"), TEXT("Ability3"), TEXT("Ultimate")};
+/** states guests need to know, one bit each */
+static float AMobaUnit::* const FlagList[] = {&AMobaUnit::StunT, &AMobaUnit::SlowT, &AMobaUnit::GuardT, &AMobaUnit::FuryT, &AMobaUnit::RootT, &AMobaUnit::SilenceT, &AMobaUnit::HideT, &AMobaUnit::HasteT, &AMobaUnit::MarkT, &AMobaUnit::SeerT, &AMobaUnit::VulnT, &AMobaUnit::DeathlessT, &AMobaUnit::EvadeT, &AMobaUnit::RageT, &AMobaUnit::ChannelT, &AMobaUnit::WeakT};
 void AMobaUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(AMobaUnit, Kind, COND_InitialOnly); DOREPLIFETIME_CONDITION(AMobaUnit, Team, COND_InitialOnly); DOREPLIFETIME_CONDITION(AMobaUnit, Lane, COND_InitialOnly); DOREPLIFETIME_CONDITION(AMobaUnit, Tier, COND_InitialOnly);
 	DOREPLIFETIME(AMobaUnit, HP); DOREPLIFETIME(AMobaUnit, MaxHP); DOREPLIFETIME(AMobaUnit, Mana); DOREPLIFETIME(AMobaUnit, MaxMana); DOREPLIFETIME(AMobaUnit, Gold); DOREPLIFETIME(AMobaUnit, XP); DOREPLIFETIME(AMobaUnit, Level); DOREPLIFETIME(AMobaUnit, Kills); DOREPLIFETIME(AMobaUnit, Deaths); DOREPLIFETIME(AMobaUnit, LastHits); DOREPLIFETIME(AMobaUnit, Denies);
-	DOREPLIFETIME(AMobaUnit, Ranks); DOREPLIFETIME(AMobaUnit, Points); DOREPLIFETIME(AMobaUnit, Items); DOREPLIFETIME(AMobaUnit, Cool); DOREPLIFETIME(AMobaUnit, RespawnT); DOREPLIFETIME(AMobaUnit, Who); DOREPLIFETIME(AMobaUnit, Flags); DOREPLIFETIME(AMobaUnit, Pose); DOREPLIFETIME(AMobaUnit, bBot);
+	DOREPLIFETIME(AMobaUnit, Ranks); DOREPLIFETIME(AMobaUnit, Points); DOREPLIFETIME(AMobaUnit, Bag); DOREPLIFETIME(AMobaUnit, Num); DOREPLIFETIME(AMobaUnit, BagCool); DOREPLIFETIME(AMobaUnit, Part); DOREPLIFETIME(AMobaUnit, Shield); DOREPLIFETIME(AMobaUnit, Cool); DOREPLIFETIME(AMobaUnit, RespawnT); DOREPLIFETIME(AMobaUnit, Who); DOREPLIFETIME(AMobaUnit, Flags); DOREPLIFETIME(AMobaUnit, Pose); DOREPLIFETIME(AMobaUnit, bBot);
 }
 void AMobaUnit::OnRep_HP(float Old) { if (HP < Old - .5f) { FlashT = .12f; PunchT = .16f; LastHitT = GetWorld()->GetTimeSeconds(); } if (HP > 0 && Old <= 0) { DeadT = 0; Ghost = 1; Past.Reset(); } if (HP <= 0 && Old > 0 && IsBuilding()) if (AMobaGame* G = Game()) G->ShowDeath(this); }
 void AMobaUnit::OnRep_Level(int32 Old) { if (Level > Old && IsHero() && HasActorBegunPlay()) Grown(Old); }
@@ -99,7 +143,7 @@ void AMobaUnit::OnRep_Pose(const FPose& Old)
 void AMobaUnit::Guest(float Dt)
 {
 	if (IsBuilding()) return;
-	StunT = Flags & 1 ? .3f : 0; SlowT = Flags & 2 ? .3f : 0; GuardT = Flags & 4 ? .3f : 0; FuryT = Flags & 8 ? .3f : 0;
+	for (int32 i = 0; i < UE_ARRAY_COUNT(FlagList); ++i) this->*FlagList[i] = Flags & 1 << i ? .3f : 0;
 	if (Past.Num())
 	{
 		const double T = GetWorld()->GetTimeSeconds() - .13; int32 I = 0; while (I < Past.Num() - 1 && Past[I + 1].T <= T) ++I; FVector2D P = Past[I].P; float Yaw = Past[I].Yaw;
@@ -115,8 +159,10 @@ void AMobaUnit::Replay(const FFxEvent& E)
 		case EFx::Land: Empowered = E.P; LandAttack(E.B); break;
 		case EFx::Exec: CastDir = E.D; Aim = E.V; Execute(E.P >> 4, E.P & 15); break;
 		case EFx::Swing: Game()->Sfx(TEXT("Swing"), GetActorLocation(), .7f); break;
-		case EFx::Start: { static const TCHAR* Start[2][4] = {{TEXT("Swing"), TEXT("SwingHeavy"), nullptr, nullptr}, {nullptr, nullptr, TEXT("Roll"), nullptr}}; if (IsHero()) if (const TCHAR* N = Start[int32(Kind)][E.P & 3]) Game()->Sfx(N, GetActorLocation()); break; }
+		case EFx::Start: { static const TCHAR* Start[2][4] = {{TEXT("Swing"), TEXT("SwingHeavy"), nullptr, nullptr}, {nullptr, nullptr, TEXT("Roll"), nullptr}}; if (Kind <= EKind::Hunter) if (const TCHAR* N = Start[int32(Kind)][E.P & 3]) Game()->Sfx(N, GetActorLocation()); break; }
 		case EFx::Death: Game()->ShowDeath(this); break;
+		case EFx::Zap: Game()->Zap(GetActorLocation()); break;
+		case EFx::Heal: Game()->Burst(GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 9, 170, 10, .8f, 1.6f); break;
 		case EFx::Stun: Game()->Sfx(TEXT("Stun"), GetActorLocation(), .5f); break;
 		default: break;
 	}
@@ -165,12 +211,11 @@ void AMobaUnit::Anim(const TCHAR* Name, bool bLoop, float Rate)
 	if (UMobaAnim* Inst = ::Cast<UMobaAnim>(Body->GetAnimInstance())) Inst->Play(S, bLoop, Rate);
 }
 float AMobaUnit::Gap(const AMobaUnit* U) const { return FVector::Dist2D(GetActorLocation(), U->GetActorLocation()) - Def(Kind).Radius - Def(U->Kind).Radius; }
-float AMobaUnit::Damage() const { const FUnitDef& D = Def(Kind); return (D.Dmg + D.DmgLvl * (Level - 1) + Items[0] * 14 + Ranks[4] * 12) * (FuryT > 0 ? 1.35f : 1) * (HasTrophy() ? 1.25f : 1) * (AuraT > 0 ? 1.3f : 1) * (IsCreep() && Game() ? Game()->Might[int32(Team)] : 1); }
-float AMobaUnit::CoolTime(int32 S) const { return Ability(Kind, S).Cooldown * (1 - .08f * FMath::Max(0, Rank(S) - 1)); }
+float AMobaUnit::Damage() const { const FUnitDef& D = Def(Kind); return (D.Dmg + D.DmgLvl * (Level - 1) + St.Dmg + Ranks[4] * 12) * (WeakT > 0 ? .75f : 1) * (FuryT > 0 ? 1.35f : 1) * (HasTrophy() ? 1.25f : 1) * (AuraT > 0 ? 1.3f : 1) * (IsCreep() && Game() ? Game()->Might[int32(Team)] : 1); }
+float AMobaUnit::CoolTime(int32 S) const { return Ability(Kind, S).Cooldown * (1 - .08f * FMath::Max(0, Rank(S) - 1)) * (1 - St.Quick); }
 bool AMobaUnit::HasTrophy() const { const AMobaGame* G = IsHero() ? Game() : nullptr; return G && G->TrophyOwner == this; }
 FVector AMobaUnit::Home() const { return FMobaMap::Ground(FMobaMap::Home(Side())); }
-float AMobaUnit::MoveSpeed() const { return (Def(Kind).Speed + Items[2] * 25) * (SlowT > 0 ? .55f : 1); }
-float AMobaUnit::ItemCost(int32 S) const { return (S == 2 ? 250 : 300) + Items[S] * (S == 2 ? 200 : 180); }
+float AMobaUnit::MoveSpeed() const { return (Def(Kind).Speed + St.Speed) * (SlowT > 0 ? .55f : 1) * (HasteT > 0 ? 1 + HasteK : 1); }
 float AMobaUnit::WaveCost(int32 S) const { const AMobaGame* G = Game(); return (S == 0 ? 220 : S == 1 ? 260 : 320) + (G ? G->WaveExtra[int32(Team)][S] * 240 : 0); }
 bool AMobaUnit::Vulnerable() const
 {
@@ -199,13 +244,6 @@ void AMobaUnit::OrderAttack(AMobaUnit* U)
 	Order = EOrder::Attack; Target = U;
 }
 void AMobaUnit::OrderStop() { Order = EOrder::None; Target = nullptr; if (bAction && ActSlot < 0) EndAction(); }
-bool AMobaUnit::BuyItem(int32 S)
-{
-	if (Items[S] >= 5 || Gold < ItemCost(S)) return false;
-	Gold -= ItemCost(S); ++Items[S];
-	if (S == 1) { MaxHP += 130; if (Alive()) HP += 130; }
-	return true;
-}
 bool AMobaUnit::BuyWave(int32 S)
 {
 	int32& N = Game()->WaveExtra[int32(Team)][S];
@@ -217,10 +255,11 @@ bool AMobaUnit::BuyWave(int32 S)
 }
 bool AMobaUnit::Cast(int32 S, FVector P)
 {
-	if (!IsHero() || !Alive() || StunT > 0) return false;
+	if (!IsHero() || !Alive() || StunT > 0 || SilenceT > 0) return false;
 	const FAbilityDef& A = Ability(Kind, S);
 	if (!Rank(S) || Cool[S] > 0 || Mana < A.Mana || (bAction && ActSlot >= 0)) return false;
-	Mana -= A.Mana; Cool[S] = CoolTime(S);
+	if (RootT > 0 && ((Kind == EKind::Captain && S < 2) || (Kind == EKind::Hunter && S == 2) || (Kind == EKind::Gromnitsa && S == 2) || (Kind == EKind::Rubaka && S == 0) || (Kind == EKind::Nochnitsa && S == 0))) return false;   // no leaping out of roots
+	Mana -= A.Mana; Cool[S] = CoolTime(S); HideT = 0; ChannelT = 0;
 	FVector D = (P - GetActorLocation()) * FVector(1, 1, 0); if (D.IsNearlyZero()) D = GetActorForwardVector();
 	Aim = GetActorLocation() + (A.Range > 0 && D.Size() > A.Range ? D.GetSafeNormal() * A.Range : D); Aim = FMobaMap::Ground(FVector2D(Aim));
 	CastDir = D.GetSafeNormal();
@@ -231,6 +270,8 @@ bool AMobaUnit::Cast(int32 S, FVector P)
 	if (Kind == EKind::Captain && S == 0) SetDash(GetActorLocation() + D.GetSafeNormal() * 220, A.Hits[0]);
 	if (Kind == EKind::Captain && S == 1) SetDash(Aim, A.Hits[0]);
 	if (Kind == EKind::Hunter && S == 2) SetDash(GetActorLocation() + D.GetSafeNormal() * A.Range, .62f);
+	if (Kind == EKind::Rubaka && S == 0) SetDash(GetActorLocation() + D.GetSafeNormal() * A.Range, .24f);
+	if (Kind == EKind::Nochnitsa && S == 0) SetDash(Aim, A.Hits[0]);
 	return true;
 }
 
@@ -243,13 +284,13 @@ void AMobaUnit::Area(const FVector& P, float R, float Dmg, float StunTime, float
 		if (U && U->Alive() && U->Team != Team && !U->IsBuilding() && FVector::Dist2D(P, U->GetActorLocation()) < R + Def(U->Kind).Radius)
 		{
 			if (StunTime > 0) U->Stun(StunTime);
-			U->SlowT = FMath::Max(U->SlowT, SlowTime); U->TakeHit(Dmg, this);
+			if (SlowTime > 0) U->Slow(SlowTime); U->TakeHit(Dmg, this);
 		}
 }
 void AMobaUnit::Execute(int32 S, int32 Hit)
 {
 	const FAbilityDef& A = Ability(Kind, S); const FVector L = GetActorLocation(), F = CastDir; const FLinearColor C(1, .42f, .05f), G(.28f, .95f, .1f); AMobaGame* W = Game();
-	static const float Power[] = {1, 1, 1.4f, 1.85f, 2.35f}; const float P = Power[FMath::Clamp(Rank(S) + (S == 3 ? 1 : 0), 0, 4)] * (1 + Level * .015f); const bool M = Master(S);
+	static const float Power[] = {1, 1, 1.4f, 1.85f, 2.35f}; const float P = Power[FMath::Clamp(Rank(S) + (S == 3 ? 1 : 0), 0, 4)] * (1 + Level * .015f) * (1 + St.Amp) * Boost; const bool M = Master(S); if (HasAuthority() && Hit == A.Hits.Num() - 1 && !(Kind == EKind::Top && S == 2)) Boost = 1;
 	auto Side = [](const FVector& D, float Deg) { return D.RotateAngleAxis(Deg, FVector::UpVector); };
 	W->Tell(EFx::Exec, this, nullptr, uint8(S << 4 | Hit), Aim, CastDir);
 	if (this == W->Me()) W->Snap(FString::Printf(TEXT("%s_%d"), Def(Kind).Asset, S), Kind == EKind::Hunter && S == 1 ? .6f : .1f);
@@ -259,13 +300,14 @@ void AMobaUnit::Execute(int32 S, int32 Hit)
 			if (M) { Area(L + F * 380, A.Radius, 60 * P, .8f); W->Ring(L + F * 380, A.Radius, C, .55f, true); W->Burst(L + F * 380, FLinearColor(.4f, .26f, .14f), 22, 480, 15, .6f); } break;
 		case 1: W->Sfx(TEXT("Slam"), L, 1.2f); W->Shake(L, .75f); W->Burst(L + F * 90, FLinearColor(.4f, .26f, .14f), 34, 560, 20, .8f, 1.2f); W->Effect(3, L + F * 90 + FVector(0, 0, 4), TEXT("/Engine/BasicShapes/Plane.Plane"), TEXT("M_Crack"), C, FVector(A.Radius / 46, A.Radius / 46, 1), 1.9f, FRotator(0, FMath::FRand() * 360, 0)); Area(L + F * 60, A.Radius, 105 * P, 0, 2); W->Ring(L + F * 60, A.Radius, C, .6f, true);
 			if (M) { FTimerHandle H; TWeakObjectPtr<AMobaUnit> Me = this; const FVector Q = L + F * 60; const float R = A.Radius * 1.2f; GetWorldTimerManager().SetTimer(H, [Me, Q, R, P, C] { if (!Me.IsValid() || !Me->Game()) return; AMobaGame* G2 = Me->Game(); G2->Sfx(TEXT("Slam"), Q, .8f); G2->Shake(Q, .5f); G2->Ring(Q, R, C, .6f, true); G2->Burst(Q, FLinearColor(.4f, .26f, .14f), 26, 620, 17, .8f, 1.3f); Me->Area(Q, R, 60 * P, 0, 1.5f); }, .7f, false); } break;
-		case 2: GuardT = 5; W->Sfx(TEXT("WarCry"), L); W->Shake(L, .25f); if (AMobaFx* B = W->Effect(3, L + FVector(0, 0, 105), TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("M_Soft"), C, FVector(2.5f), 5)) B->From = this; W->Ring(L, A.Radius, C, .7f); for (AMobaUnit* U : W->Units) if (U && U->Alive() && U->Team == Team && !U->IsBuilding() && FVector::Dist2D(L, U->GetActorLocation()) < A.Radius) { U->FuryT = 4 + Rank(S); if (M) { if (HasAuthority()) U->HP = FMath::Min(U->MaxHP, U->HP + U->MaxHP * .16f); W->Burst(U->GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 6, 160, 9, .7f, 1.5f); } } GuardT = 4 + Rank(S); break;
+		case 2: GuardT = 5; GuardK = .5f; W->Sfx(TEXT("WarCry"), L); W->Shake(L, .25f); if (AMobaFx* B = W->Effect(3, L + FVector(0, 0, 105), TEXT("/Engine/BasicShapes/Sphere.Sphere"), TEXT("M_Soft"), C, FVector(2.5f), 5)) B->From = this; W->Ring(L, A.Radius, C, .7f); for (AMobaUnit* U : W->Units) if (U && U->Alive() && U->Team == Team && !U->IsBuilding() && FVector::Dist2D(L, U->GetActorLocation()) < A.Radius) { U->FuryT = 4 + Rank(S); if (M) { if (HasAuthority()) U->HP = FMath::Min(U->MaxHP, U->HP + U->MaxHP * .16f); W->Burst(U->GetActorLocation() + FVector(0, 0, 90), FLinearColor(.2f, 1, .3f), 6, 160, 9, .7f, 1.5f); } } GuardT = 4 + Rank(S); break;
 		case 3: W->Sfx(TEXT("Whirl"), L); W->Shake(L, .2f); W->Slash(this, A.Radius, C, .8f, 1500, .3f); W->Burst(L, FLinearColor(.4f, .26f, .14f), 10, 420, 11, .45f, .4f); Area(L, A.Radius, 62 * P); W->Ring(L, A.Radius, C, .3f);
 			if (M && HasAuthority()) for (AMobaUnit* U : W->Units) if (U && U->Alive() && U->Team != Team && !U->IsBuilding() && U->Kind != EKind::Boss && FVector::Dist2D(L, U->GetActorLocation()) < A.Radius * 1.6f) { const FVector2D N = U->Spot() + (Spot() - U->Spot()).GetClampedToMaxSize(95); if (FMobaMap::Walk(N)) U->SetActorLocation(FMobaMap::Ground(N)); } break;
 	}
+	else if (Kind != EKind::Hunter) Skill(S, Hit, P, M);
 	else switch (S)
 	{
-		case 0: W->Sfx(TEXT("PowerShot"), L); W->Shake(L, .3f); W->Burst(L + F * 90 + FVector(0, 0, 120), G, 14, 330, 9, .35f); W->Bolt(this, L + F * 60 + FVector(0, 0, 120), F, A.Range, A.Radius, 105 * P, G); if (M) for (float D : {-11.f, 11.f}) W->Bolt(this, L + F * 60 + FVector(0, 0, 120), Side(F, D), A.Range, A.Radius, 70 * P, G); break;
+		case 0: W->Sfx(TEXT("PowerShot"), L); W->Shake(L, .3f); W->Burst(L + F * 90 + FVector(0, 0, 120), G, 14, 330, 9, .35f); W->Bolt(this, L + F * 60 + FVector(0, 0, 120), F, A.Range, A.Radius, 95 * P, G); if (M) for (float D : {-11.f, 11.f}) W->Bolt(this, L + F * 60 + FVector(0, 0, 120), Side(F, D), A.Range, A.Radius, 70 * P, G); break;
 		case 1:
 			W->Sfx(TEXT("Bow"), L); W->Ring(Aim, A.Radius, G, M ? 3.6f : 2);
 			for (int32 i = 0; i < (M ? 9 : 5); ++i)
@@ -282,11 +324,11 @@ void AMobaUnit::Execute(int32 S, int32 Hit)
 }
 void AMobaUnit::StartAttack(AMobaUnit* U)
 {
-	const FUnitDef& D = Def(Kind); const float Speed = 1;
+	const FUnitDef& D = Def(Kind); const float Speed = 1 + St.Haste + (RageT > 0 ? .6f : 0); HideT = 0; ChannelT = 0;
 	AttackCD = D.Interval / Speed;
 	if (IsBuilding()) { LandAttack(U); return; }
 	Anim(TEXT("Attack"), false, 1); const float L = Anims.FindRef("Attack") ? Anims["Attack"]->GetPlayLength() : .8f;
-	bAction = true; ActSlot = -1; ActHits = 0; ActT = 0; ActLen = L; ActTarget = U; ActRate = FMath::Max(1.f, L / (D.Interval * .95f)); DashT = 0;
+	bAction = true; ActSlot = -1; ActHits = 0; ActT = 0; ActLen = L; ActTarget = U; ActRate = FMath::Max(1.f, L / (D.Interval / Speed * .95f)); DashT = 0;
 	Anim(TEXT("Attack"), false, ActRate);
 	if (Kind == EKind::Captain) { Game()->Sfx(TEXT("Swing"), GetActorLocation(), .7f); Game()->Tell(EFx::Swing, this); }
 }
@@ -294,23 +336,34 @@ void AMobaUnit::LandAttack(AMobaUnit* U)
 {
 	if (!U || (!U->Alive() && HasAuthority())) return;
 	Game()->Tell(EFx::Land, this, U, Empowered);
-	const FUnitDef& D = Def(Kind); float Dm = Damage(); const bool bHot = Empowered > 0; if (bHot) { Dm *= 1.4f + .15f * Rank(2); --Empowered; }
+	const FUnitDef& D = Def(Kind); float Dm = Damage(); const bool bHot = Empowered > 0; if (bHot) { Dm *= 1.4f + .15f * Rank(2); --Empowered; } if (bNightHit && HasAuthority()) { Dm += 40; bNightHit = false; }
+	const bool bMagic = Kind == EKind::Mage || Kind == EKind::Gromnitsa || Kind == EKind::Lekar || Kind == EKind::Top || Kind == EKind::Travnitsa;
 	const FVector HitP = U->GetActorLocation() + FVector(0, 0, FMath::Min(140.f, Def(U->Kind).Height * .6f)) - GetActorForwardVector() * 25; const float Vol = IsHero() ? .9f : .3f;
-	if (Kind == EKind::Tower) Game()->Sfx(TEXT("TowerShot"), GetActorLocation(), .6f); else if (Kind == EKind::Mage) Game()->Sfx(TEXT("MagicShot"), GetActorLocation(), .3f); else if (D.bRanged) Game()->Sfx(TEXT("Bow"), GetActorLocation(), IsHero() ? .8f : .3f);
+	if (Kind == EKind::Tower) Game()->Sfx(TEXT("TowerShot"), GetActorLocation(), .6f); else if (bMagic) Game()->Sfx(TEXT("MagicShot"), GetActorLocation(), IsHero() ? .6f : .3f); else if (D.bRanged) Game()->Sfx(TEXT("Bow"), GetActorLocation(), IsHero() ? .8f : .3f);
 	else { Game()->Sfx(Kind == EKind::Captain ? (U->IsBuilding() || U->Kind == EKind::Shield ? TEXT("HitMetal") : TEXT("HitFlesh")) : TEXT("HitBlade"), HitP, Vol); Game()->Burst(HitP, FLinearColor(1, .8f, .45f), IsHero() ? 9 : 3, IsHero() ? 330 : 190, IsHero() ? 9 : 6, .3f); if (Kind == EKind::Captain) { Game()->Slash(this, 175, FLinearColor(1, .9f, .7f), .38f, -420); if (this == Game()->Me()) Game()->Shake(HitP, .1f); } }
-	if (Kind == EKind::Tower) Game()->Shot(this, GetActorLocation() + FVector(0, 0, 540), U, Dm * (U->IsCreep() ? 1.35f : 1) / (1 + FMath::Max(0.f, Game()->Clock / 60 - 14) * .1f), TeamGlow(Team), 1100);
-	else if (D.bRanged) Game()->Shot(this, GetActorLocation() + GetActorForwardVector() * 50 + FVector(0, 0, D.Height * .6f), U, Dm, Kind == EKind::Mage ? TeamGlow(Team) : bHot ? FLinearColor(1, .6f, .1f) : FLinearColor(.85f, .75f, .5f), Kind == EKind::Mage ? 950 : 1500);
-	else U->TakeHit(Dm, this);
+	if (Kind == EKind::Tower) Game()->Shot(this, GetActorLocation() + FVector(0, 0, 540), U, Dm * (U->IsCreep() ? 1.35f : 1) / (1 + FMath::Max(0.f, Game()->Clock / 60 - 24) * .1f), TeamGlow(Team), 1100);
+	else if (D.bRanged) Game()->Shot(this, GetActorLocation() + GetActorForwardVector() * 50 + FVector(0, 0, D.Height * .6f), U, Dm, Kind == EKind::Mage ? TeamGlow(Team) : Kind == EKind::Gromnitsa ? FLinearColor(.3f, .65f, 1) : Kind == EKind::Lekar ? FLinearColor(1, .75f, .25f) : Kind == EKind::Top ? FLinearColor(.4f, .8f, .15f) : Kind == EKind::Travnitsa ? FLinearColor(1, .5f, .75f) : bHot ? FLinearColor(1, .6f, .1f) : FLinearColor(.85f, .75f, .5f), bMagic ? 950 : 1500);
+	else U->TakeHit(Dm, this, true);
 }
-void AMobaUnit::Stun(float T) { if (IsBuilding()) return; StunT = FMath::Max(StunT, T); EndAction(); DashT = 0; Game()->Sfx(TEXT("Stun"), GetActorLocation(), .5f); Game()->Tell(EFx::Stun, this); if (IsHero()) Anim(TEXT("Stun"), true); else Anim(TEXT("Idle"), true); }
-void AMobaUnit::TakeHit(float X, AMobaUnit* F)
+void AMobaUnit::Stun(float T) { if (!Free()) return; ChannelT = 0; StunT = FMath::Max(StunT, T); EndAction(); DashT = 0; Game()->Sfx(TEXT("Stun"), GetActorLocation(), .5f); Game()->Tell(EFx::Stun, this); if (IsHero()) Anim(TEXT("Stun"), true); else Anim(TEXT("Idle"), true); }
+void AMobaUnit::TakeHit(float X, AMobaUnit* F, bool bAttack)
 {
 	if (!HasAuthority() || !Alive() || !Vulnerable()) return;
-	if (GuardT > 0) X *= .5f;
-	if (IsHero()) X *= 100.f / (100 + Level * 3 + Items[1] * 10);
+	if (bAttack && EvadeT > 0) { Game()->Burst(GetActorLocation() + FVector(0, 0, 100), FLinearColor(.8f, .9f, 1), 5, 260, 7, .3f); return; }
+	if (GuardT > 0) X *= GuardK; if (VulnT > 0) X *= 1 + VulnK;
+	if (IsHero()) X *= 100.f / (100 + Level * 3 + St.Armor);
+	if (F && F->IsHero() && F->Team != Team) { if (IsHero()) RegenT = BrewT = ChannelT = 0; HideT = 0; }
+	if (bAttack && F && F->IsHero() && !IsBuilding())
+	{
+		if (const float K = F->St.Steal + (F->RageT > 0 ? .2f : 0); K > 0 && F->Alive()) F->HP = FMath::Min(F->MaxHP, F->HP + X * K);
+		if (F->BleedHits > 0 && F->Kind == EKind::Rubaka) { --F->BleedHits; static const float Pw[] = {1, 1, 1.4f, 1.85f, 2.35f}; BleedDps = (BleedT > 0 ? BleedDps : 0) + 25 * Pw[FMath::Clamp(F->Rank(1), 0, 4)] * (1 + F->Level * .015f) / 4; BleedT = 4; Bleeder = F; }
+		if (IsHero() || IsCreep()) if (F->Find(12) >= 0 && F->BagCool[F->Find(12)] <= 0 && FMath::FRand() < .2f) { F->BagCool[F->Find(12)] = 4; Stun(.8f); }
+	}
+	if (Shield > 0) { const float Q = FMath::Min(Shield, X); Shield -= Q; X -= Q; if (Shield <= 0) { ShieldT = 0; if (bBarkBurst) { bBarkBurst = false; Game()->Around(GetActorLocation(), 300, [&](AMobaUnit* U) { if (U->Team != Team) U->Slow(1.5f); }); Game()->Ring(GetActorLocation(), 300, FLinearColor(.4f, .9f, .3f), .5f); } } if (X <= 0) return; }
+	if (DeathlessT > 0) X = FMath::Min(X, HP - 1);
 	if (IsBuilding() && F && F->Kind == EKind::Hunter) X *= .85f;
-	if (IsBuilding()) X *= 1 + FMath::Max(0.f, Game()->Clock / 60 - 14) * .3f + FMath::Square(FMath::Max(0.f, Game()->Clock / 60 - 26)) * .4f;   // walls crumble after minute 14, so a match always ends
-	HP -= X; FlashT = .12f; PunchT = .16f; if (IsHero() && X > 40) if (AMobaPlayer* PC = Game()->PcOf(this)) PC->C_Note(5, GetActorLocation(), int32(X)); LastAttacker = F; LastHitT = GetWorld()->GetTimeSeconds();
+	if (IsBuilding()) X *= 1 + FMath::Max(0.f, Game()->Clock / 60 - 24) * .3f + FMath::Square(FMath::Max(0.f, Game()->Clock / 60 - 34)) * .4f;   // walls crumble after minute 24, so a match always ends
+	HP -= X; FlashT = .12f; PunchT = .16f; if (IsHero() && X > 40) if (AMobaPlayer* PC = Game()->PcOf(this)) PC->C_Note(5, GetActorLocation(), int32(X)); LastAttacker = F; LastHitT = GetWorld()->GetTimeSeconds(); LastHitGame = Game()->Clock;
 	if (F && F->HasTrophy() && F->Alive()) F->HP = FMath::Min(F->MaxHP, F->HP + X * .12f);
 	if (F && F->Team != Team && F->IsHero()) for (const AMobaUnit* V : {(const AMobaUnit*)F, (const AMobaUnit*)this}) if (V->IsHero()) if (AMobaPlayer* PC = Game()->PcOf(V)) PC->C_Note(2, GetActorLocation() + FVector(FMath::FRandRange(-30.f, 30.f), 0, Def(Kind).Height), FMath::RoundToInt(X));
 	if (F && F->IsHero() && IsHero())
@@ -321,7 +374,11 @@ void AMobaUnit::TakeHit(float X, AMobaUnit* F)
 }
 void AMobaUnit::Die(AMobaUnit* K)
 {
-	HP = 0; EndAction(); Order = EOrder::None; Target = nullptr; DeadT = 0; StunT = SlowT = GuardT = FuryT = 0; DashT = 0; Empowered = 0;
+	HP = 0; EndAction(); Order = EOrder::None; Target = nullptr; DeadT = 0; DashT = 0; Empowered = BleedHits = 0; Shield = 0; Boost = 1; bNightHit = bBarkBurst = false;
+	if (IsHero() && MarkT > 0 && Marker.IsValid() && Marker->Master(3)) Marker->Cool[0] = 0;
+	if (CurseT > 0 && Curser.IsValid() && Curser->Master(1)) if (AMobaUnit* N = Curser->HeroNear(GetActorLocation(), 500, false); N && N != this) N->Curse(Curser.Get(), 4, VulnK);
+	if (IsHero() && K && K->Kind == EKind::Rubaka && K->Team != Team) { if (K->Master(0)) K->Cool[0] = 0; if (K->RageT > 0 && K->Master(3)) K->RageT += 3; }
+	for (float* T : {&StunT, &SlowT, &GuardT, &FuryT, &RootT, &SilenceT, &WeakT, &VulnT, &HideT, &HasteT, &ShieldT, &EvadeT, &DeathlessT, &RageT, &MarkT, &RegenT, &BrewT, &ImmuneT, &BleedT, &PullT, &ChannelT, &CurseT}) *T = 0;
 	if (!IsBuilding()) Anim(TEXT("Death"), false);
 	Game()->OnDeath(this, K); if (!IsBuilding()) Game()->Tell(EFx::Death, this);   // guests notice fallen buildings by themselves
 }
@@ -372,14 +429,14 @@ void AMobaUnit::Step(const FVector& To, float Dt)
 void AMobaUnit::Separate()
 {
 	FVector L = GetActorLocation();
-	for (const AMobaUnit* U : Game()->Units)
+	Game()->Around(L, 420, [&](AMobaUnit* U)
 	{
-		if (!U || U == this || !U->Alive()) continue;
+		if (U == this) return;
 		const float R = (Def(Kind).Radius + Def(U->Kind).Radius) * (U->IsBuilding() ? 1 : .85f); FVector D = (L - U->GetActorLocation()) * FVector(1, 1, 0); const float Len = D.Size();
-		if (Len >= R) continue;
+		if (Len >= R) return;
 		if (Len < 1) D = FVector(0, GetUniqueID() > U->GetUniqueID() ? 1 : -1, 0); else D /= Len;
 		L += D * (R - Len) * (U->IsBuilding() ? 1.f : IsHero() ? .15f : .35f);
-	}
+	});
 	FVector2D N(L); if (!FMobaMap::Walk(N)) N = FMobaMap::Walk(Spot()) ? Spot() : FMobaMap::Snap(N);   // nobody gets pushed into the forest
 	SetActorLocation(FMobaMap::Ground(N));
 }
@@ -387,18 +444,18 @@ void AMobaUnit::Separate()
 // ---------------------------------------------------------------- creeps and towers
 void AMobaUnit::ThinkCreep()
 {
-	if (Kind == EKind::Banner) for (AMobaUnit* U : Game()->Units) if (U && U->Alive() && U->Team == Team && U->IsCreep() && FVector::Dist2D(U->GetActorLocation(), GetActorLocation()) < 500) U->AuraT = .6f;
+	if (Kind == EKind::Banner) Game()->Around(GetActorLocation(), 500, [&](AMobaUnit* U) { if (U->Team == Team && U->IsCreep()) U->AuraT = .6f; });
 	AMobaUnit* Best = nullptr; float BestS = 1e9f; AMobaUnit* Goal = nullptr;
-	for (AMobaUnit* U : Game()->Units)
+	Game()->Around(GetActorLocation(), 1000, [&](AMobaUnit* U)
 	{
-		if (!U || !U->Alive() || U->Team == Team || U->IsMonster()) continue;
-		const float G = Gap(U); if (G > 560 && !U->IsBuilding()) continue; if (!U->Vulnerable() || !Game()->Sees(Team, U)) continue;
+		if (U->Team == Team || U->IsMonster()) return;
+		const float G = Gap(U); if ((G > 560 && U->Kind != EKind::Throne) || !U->Vulnerable() || !Game()->Sees(Team, U)) return;
 		if (U->Kind == EKind::Throne) Goal = U;
-		if (G > 560) continue;
+		if (G > 560) return;
 		float S = G + (U->IsHero() ? 220 : U->IsBuilding() ? 120 : 0) - (U->Kind == EKind::Shield ? 180 : 0) - (Target == U ? 90 : 0);
 		if (ProvokeT > 0 && Provoker == U) S -= 500;
 		if (S < BestS) { BestS = S; Best = U; }
-	}
+	});
 	if (Best) { Target = Best; Order = EOrder::Attack; return; }
 	Target = nullptr; Order = EOrder::Move; const float Len = FMobaMap::LaneLen(Lane), S = FMobaMap::Along(Lane, Spot()), Next = S + Side() * 420;
 	if ((Next < 300 || Next > Len - 300) || (Goal && FVector::Dist2D(Goal->GetActorLocation(), GetActorLocation()) < 1500)) { Dest = FMobaMap::Ground(FMobaMap::Base(-Side())); return; }
@@ -423,15 +480,15 @@ void AMobaUnit::ThinkTower()
 {
 	const float R = Def(Kind).Range; AMobaUnit* T = Target.Get();
 	if (T && (!T->Alive() || Gap(T) > R)) T = nullptr;
-	AMobaUnit* P = Provoker.Get(); if (ProvokeT > 0 && P && P->Alive() && Gap(P) <= R) T = P;
-	if (!T) { float B = 1e9f; for (AMobaUnit* U : Game()->Units) if (U && U->Alive() && U->Team != Team && !U->IsBuilding() && !U->IsMonster() && Gap(U) <= R) { const float S = Gap(U) + (U->IsHero() ? 2000 : 0); if (S < B) { B = S; T = U; } } }
+	AMobaUnit* P = Provoker.Get(); if (ProvokeT > 0 && P && P->Alive() && Gap(P) <= R && Game()->Sees(Team, P)) T = P;
+	if (!T) { float B = 1e9f; Game()->Around(GetActorLocation(), R + 300, [&](AMobaUnit* U) { if (U->Team != Team && !U->IsBuilding() && !U->IsMonster() && Gap(U) <= R && Game()->Sees(Team, U)) { const float S = Gap(U) + (U->IsHero() ? 2000 : 0); if (S < B) { B = S; T = U; } } }); }
 	Target = T;
 }
 
 void AMobaUnit::Tick(float Dt)
 {
 	Super::Tick(Dt); AMobaGame* G = Game(); if (!G) return; const bool bHost = HasAuthority();
-	if (bHost) { const FVector L = GetActorLocation(); Pose.X = int16(L.X); Pose.Y = int16(L.Y); Pose.Yaw = uint16(int32(FRotator::ClampAxis(GetActorRotation().Yaw) / 360 * 65536) & 65535); Flags = (StunT > 0) | (SlowT > 0) << 1 | (GuardT > 0) << 2 | (FuryT > 0) << 3; }
+	if (bHost) { const FVector L = GetActorLocation(); Pose.X = int16(L.X); Pose.Y = int16(L.Y); Pose.Yaw = uint16(int32(FRotator::ClampAxis(GetActorRotation().Yaw) / 360 * 65536) & 65535); uint16 Fl = 0; for (int32 i = 0; i < UE_ARRAY_COUNT(FlagList); ++i) Fl |= (this->*FlagList[i] > 0) << i; Flags = Fl; }
 	{ FlashT -= Dt; const float F = FlashT > 0 ? .13f : GuardT > 0 ? .04f : 0; if (F != LastFlash) for (UMaterialInstanceDynamic* M : Mats) if (M) M->SetScalarParameterValue("Flash", F); LastFlash = F; }
 	{ const float P = FMath::Sin(FMath::Clamp(PunchT / .16f, 0.f, 1.f) * PI) * (IsBuilding() ? .012f : .07f); (IsBuilding() ? (USceneComponent*)Shell : (USceneComponent*)Body)->SetRelativeScale3D(FVector(1 + P, 1 + P, 1 - P)); }
 	{ const float H = HP / MaxHP; Ghost = H > Ghost ? H : FMath::FInterpConstantTo(Ghost, H, Dt, FMath::Max(.25f, (Ghost - H) * 2.2f)); }
@@ -443,12 +500,20 @@ void AMobaUnit::Tick(float Dt)
 		return;
 	}
 	DeadT = 0; if (!bHost) { PunchT = FMath::Max(0.f, PunchT - Dt); Guest(Dt); }
-	else for (float* T : {&PunchT, &StunT, &SlowT, &GuardT, &FuryT, &AuraT, &AttackCD, &ProvokeT, &Cool[0], &Cool[1], &Cool[2], &Cool[3]}) *T = FMath::Max(0.f, *T - Dt);
+	else for (float* T : {&PunchT, &StunT, &SlowT, &GuardT, &FuryT, &AuraT, &AttackCD, &ProvokeT, &Cool[0], &Cool[1], &Cool[2], &Cool[3], &RootT, &SilenceT, &WeakT, &VulnT, &HideT, &HasteT, &ShieldT, &EvadeT, &DeathlessT, &RageT, &MarkT, &SeerT, &ImmuneT, &CurseT, &BagCool[0], &BagCool[1], &BagCool[2], &BagCool[3], &BagCool[4], &BagCool[5]}) *T = FMath::Max(0.f, *T - Dt);
 	if (bHost && G->Phase != EPhase::Play) { if (!IsBuilding()) Anim(TEXT("Idle"), true); return; }
 	if (!IsBuilding()) SetActorHiddenInGame(!G->Sees(G->MyTeam(), this));
+	if (IsHero() && !IsBuilding()) { See = FMath::FInterpTo(See, HideT > 0 ? .4f : 1.01f, Dt, 8); for (UMaterialInstanceDynamic* M : Mats) if (M) M->SetScalarParameterValue("Fade", See); }
+	if (bHost)
+	{
+		if (ShieldT <= 0) Shield = 0;
+		if (BleedT > 0) { const float D = FMath::Min(Dt, BleedT); BleedT -= Dt; if (AMobaUnit* F = Bleeder.Get()) { BleedAcc += BleedDps * D; if (BleedAcc > 12 || BleedT <= 0) { const float X = BleedAcc; BleedAcc = 0; if (F->Master(1)) F->Heal(X * .5f, false); G->Burst(GetActorLocation() + FVector(0, 0, 70), FLinearColor(.7f, .03f, .03f), 4, 120, 8, .5f); TakeHit(X, F); if (!Alive()) return; } } }
+		if (PullT > 0) { const float D = FMath::Min(Dt, PullT); PullT -= Dt; const FVector2D N = Spot() + FVector2D(PullV) * D; if (FMobaMap::Walk(N)) SetActorLocation(FMobaMap::Ground(N)); else PullT = 0; }
+		if (ChannelT > 0) { ChannelT -= Dt; if (ChannelT <= 0) { G->Burst(GetActorLocation() + FVector(0, 0, 80), FLinearColor(.4f, .7f, 1), 24, 320, 11, .5f); SetActorLocation(TeleTo); OrderStop(); G->Burst(TeleTo + FVector(0, 0, 80), FLinearColor(.4f, .7f, 1), 24, 320, 11, .5f); G->Sfx(TEXT("LevelUp"), TeleTo, .5f); } else if (Order != EOrder::None) ChannelT = 0; }
+	}
 	if (bHost && IsHero())
 	{
-		const bool bHome = FVector::Dist2D(GetActorLocation(), Home()) < 650; HP = FMath::Min(MaxHP, HP + Dt * (bHome ? MaxHP * .14f : 1.2f + Level * .3f)); Mana = FMath::Min(MaxMana, Mana + Dt * (bHome ? MaxMana * .14f : 1.8f + Level * .25f));
+		const bool bHome = FVector::Dist2D(GetActorLocation(), Home()) < 650; HP = FMath::Min(MaxHP, HP + Dt * (bHome ? MaxHP * .14f : 1.2f + Level * .3f) + Dt * (St.Reg + (RegenT > 0 ? 150 / 8.f : 0))); Mana = FMath::Min(MaxMana, Mana + Dt * (bHome ? MaxMana * .14f : 1.8f + Level * .25f) + Dt * (St.ManaReg + (BrewT > 0 ? 100 / 8.f : 0))); RegenT = FMath::Max(0.f, RegenT - Dt); BrewT = FMath::Max(0.f, BrewT - Dt);
 		if (bBot) ThinkBot(Dt);
 	}
 	else if (bHost && (ThinkT -= Dt) <= 0) { ThinkT = .25f; if (Kind == EKind::Tower) ThinkTower(); else if (IsCreep()) ThinkCreep(); else if (IsMonster()) ThinkMonster(); }
@@ -483,6 +548,7 @@ void AMobaUnit::Tick(float Dt)
 	}
 	AMobaUnit* T = Target.Get();
 	if (Order == EOrder::Attack && (!T || !T->Alive() || (T->Team == Team && !CanDeny(T)) || !G->Sees(Team, T))) { Order = EOrder::None; Target = nullptr; }
+	if (ChannelT > 0) { Anim(TEXT("Idle"), true); return; }
 	if (Order == EOrder::Attack)
 	{
 		if (Gap(T) <= Def(Kind).Range) 
@@ -491,11 +557,11 @@ void AMobaUnit::Tick(float Dt)
 			if (IsHero() && FMath::Abs(Left) > 30) { Moving = Left > 0 ? TEXT("TurnRight") : TEXT("TurnLeft"); Anim(Moving, true, 1.5f); }   // face the enemy first, then strike
 			else if (AttackCD <= 0) StartAttack(T); else Anim(TEXT("Idle"), true);
 		}
-		else Step(T->GetActorLocation(), Dt);
+		else if (RootT > 0) Anim(TEXT("Idle"), true); else Step(T->GetActorLocation(), Dt);
 	}
 	else if (Order == EOrder::Move)
 	{
-		if (FVector::Dist2D(Dest, GetActorLocation()) < 12) Order = EOrder::None; else Step(Dest, Dt);
+		if (FVector::Dist2D(Dest, GetActorLocation()) < 12) Order = EOrder::None; else if (RootT > 0) Anim(TEXT("Idle"), true); else Step(Dest, Dt);
 		// no headway for a while (a crowd or a wall in the way): plan anew, then give up
 		if ((StuckT += Dt) > .5f) { StuckT = 0; if (FVector2D::Distance(Spot(), LastSpot) < MoveSpeed() * .08f) { RouteTo = FVector2D(1e9, 1e9); if (++StuckN >= 3 && IsHero()) { Order = EOrder::None; StuckN = 0; } } else StuckN = 0; LastSpot = Spot(); }
 	}

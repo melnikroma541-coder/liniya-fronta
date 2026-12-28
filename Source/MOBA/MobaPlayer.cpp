@@ -1,5 +1,6 @@
 #include "MobaPlayer.h"
 #include "MobaGame.h"
+#include "MobaThing.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Camera/CameraComponent.h"
 #include "CanvasItem.h"
@@ -20,13 +21,13 @@
 #include "Net/UnrealNetwork.h"
 #include "UnrealClient.h"
 
-// button ids: 0-3 spells, 10-12 items, 20-22 wave, 30-31 hero choice, 40 restart, 50 resume, 51 quit, 53 main menu, 56 window, 60-64 learn; 101 solo, 102 host, 103 join, 104 settings, 105 back, 106 help, 107 connect, 110-111 side, 112 start, 120-122 settings tab, 123 defaults, 130+ options down/up, 200+ keys
+// button ids: 0-3 spells, 10-15 bag, 20-22 wave, 30-39 hero choice, 70-73 shop tab, 80-97 goods, 40 restart, 50 resume, 51 quit, 53 main menu, 56 window, 60-64 learn; 101 solo, 102 host, 103 join, 104 settings, 105 back, 106 help, 107 connect, 110-111 side, 112 start, 113-117 role, 118 bots, 120-122 settings tab, 123 defaults, 130+ options down/up, 200+ keys
 struct FActDef { const TCHAR* Id; const TCHAR* Title; FKey Key; };
 static const FActDef& Act(int32 I)
 {
 	static const FActDef A[ActNum] = {
 		{TEXT("SkillQ"), TEXT("Навык 1"), EKeys::Q}, {TEXT("SkillW"), TEXT("Навык 2"), EKeys::W}, {TEXT("SkillE"), TEXT("Навык 3"), EKeys::E}, {TEXT("SkillR"), TEXT("Ультимейт"), EKeys::R},
-		{TEXT("Buy1"), TEXT("Купить щитовика"), EKeys::One}, {TEXT("Buy2"), TEXT("Купить лучника"), EKeys::Two}, {TEXT("Buy3"), TEXT("Купить знаменосца"), EKeys::Three}, {TEXT("Buy4"), TEXT("Купить оружие"), EKeys::Four}, {TEXT("Buy5"), TEXT("Купить броню"), EKeys::Five}, {TEXT("Buy6"), TEXT("Купить сапоги"), EKeys::Six},
+		{TEXT("Item1"), TEXT("Предмет 1"), EKeys::One}, {TEXT("Item2"), TEXT("Предмет 2"), EKeys::Two}, {TEXT("Item3"), TEXT("Предмет 3"), EKeys::Three}, {TEXT("Item4"), TEXT("Предмет 4"), EKeys::Four}, {TEXT("Item5"), TEXT("Предмет 5"), EKeys::Five}, {TEXT("Item6"), TEXT("Предмет 6"), EKeys::Six}, {TEXT("Shop"), TEXT("Магазин"), EKeys::B},
 		{TEXT("Stop"), TEXT("Стоять"), EKeys::S}, {TEXT("Center"), TEXT("Камера к герою"), EKeys::SpaceBar}, {TEXT("Follow"), TEXT("Следовать за героем"), EKeys::Y}, {TEXT("CamUp"), TEXT("Камера вверх"), EKeys::Up}, {TEXT("CamDown"), TEXT("Камера вниз"), EKeys::Down}, {TEXT("CamLeft"), TEXT("Камера влево"), EKeys::Left}, {TEXT("CamRight"), TEXT("Камера вправо"), EKeys::Right},
 		{TEXT("Scores"), TEXT("Таблица счёта"), EKeys::Tab}, {TEXT("Mute"), TEXT("Звук вкл / выкл"), EKeys::M}};
 	return A[I];
@@ -78,9 +79,13 @@ void AMobaPlayer::S_Move_Implementation(FVector_NetQuantize P) { if (AMobaUnit* 
 void AMobaPlayer::S_Attack_Implementation(AMobaUnit* U) { if (AMobaUnit* H = Mine()) if (IsValid(U)) H->OrderAttack(U); }
 void AMobaPlayer::S_Stop_Implementation() { if (AMobaUnit* H = Mine()) H->OrderStop(); }
 void AMobaPlayer::S_Cast_Implementation(uint8 S, FVector_NetQuantize P) { if (AMobaUnit* H = Mine()) if (S < 4 && !H->Cast(S, P)) C_Note(7, P, 0); }
-void AMobaPlayer::S_Buy_Implementation(uint8 B) { AMobaUnit* H = Mine(); if (!H || B < 10 || B > 22 || (B > 12 && B < 20)) return; C_Note((B < 13 ? H->BuyItem(B - 10) : H->BuyWave(B - 20)) ? 6 : 7, FVector::ZeroVector, 0); }
+void AMobaPlayer::S_Buy_Implementation(uint8 B) { AMobaUnit* H = Mine(); if (!H) return; const bool bOk = B >= 20 && B < 23 ? H->BuyWave(B - 20) : B >= 80 && B < 80 + ItemNum && H->Buy(B - 80); C_Note(bOk ? 6 : 7, FVector::ZeroVector, 0); }
+void AMobaPlayer::S_Use_Implementation(uint8 Slot, FVector_NetQuantize P) { if (AMobaUnit* H = Mine()) C_Note(H->Use(Slot, P) ? 6 : 7, FVector::ZeroVector, 0); }
+void AMobaPlayer::S_Sell_Implementation(uint8 Slot) { if (AMobaUnit* H = Mine()) C_Note(H->Sell(Slot) ? 6 : 7, FVector::ZeroVector, 0); }
+void AMobaPlayer::S_Swap_Implementation(uint8 A, uint8 B) { if (AMobaUnit* H = Mine()) H->Swap(A, B); }
+void AMobaPlayer::S_Bots_Implementation(uint8 L) { AMobaGame* G = GameOf(this); if (const AMobaSeat* S = Seat(); S && S->bHost && G) G->BotLevel = L % 3; }
 void AMobaPlayer::S_Learn_Implementation(uint8 S) { if (AMobaUnit* H = Mine()) if (!H->Learn(S)) C_Note(7, FVector::ZeroVector, 0); }
-void AMobaPlayer::S_Seat_Implementation(uint8 Hero, uint8 Side) { AMobaGame* G = GameOf(this); if (AMobaSeat* S = Seat(); S && G && G->Phase == EPhase::Select) { S->Hero = Hero & 1; S->Side = Side & 1; } }
+void AMobaPlayer::S_Seat_Implementation(uint8 Hero, uint8 Side, uint8 Part, bool bPicked) { AMobaGame* G = GameOf(this); if (AMobaSeat* S = Seat(); S && G && G->Phase == EPhase::Select) { S->Hero = Hero % HeroNum; S->Side = Side & 1; S->Part = Part % 5; S->bRolePicked = bPicked; } }
 void AMobaPlayer::S_Start_Implementation() { AMobaGame* G = GameOf(this); if (const AMobaSeat* S = Seat(); S && S->bHost && G) G->StartMatch_(); }
 void AMobaPlayer::S_Eye_Implementation(FVector_NetQuantize P) { Eye = P; }
 void AMobaPlayer::C_Say_Implementation(const FString& S) { if (AMobaGame* G = GameOf(this)) G->Hear(S); }
@@ -172,8 +177,8 @@ void AMobaPlayer::InputTest(float Dt)
 			if (TestT < 7.2f) break; if (H->Rank(0) == 0) { static int32 Tap = 0; if (Tap == 0) { Key(EKeys::LeftControl, true); Key(EKeys::Q, true); } else if (Tap == 3) { Key(EKeys::Q, false); Key(EKeys::LeftControl, false); } if (++Tap > 90) Say(TEXT("Ctrl+Q learns a skill"), false); TestT = 7.4f; }
 			else if (TestT > 7.6f) { UE_LOG(LogTemp, Display, TEXT("INPUT Ctrl+Q learns a skill %s"), H->Rank(0) == 1 && H->Points == 0 && H->Cool[0] <= 0 ? TEXT("OK") : TEXT("FAIL")); Key(EKeys::Q, false); Key(EKeys::LeftControl, false); TestV = H->Mana; TestT = 7.5f; ++TestN; } break;
 		case 10: if (TestT < 7.6f) Key(EKeys::Q, true); if (TestT > 7.8f) { Key(EKeys::Q, false); Say(TEXT("Q casts"), H->Cool[0] > 0 && H->Mana < TestV); H->Gold = 1000; } break;
-		case 11: Key(EKeys::Four, true); ++TestN; break;
-		case 12: if (TestT > 8.2f) { Key(EKeys::Four, false); Say(TEXT("key 4 buys a weapon"), H->Items[0] == 1); } break;
+		case 11: Key(EKeys::B, true); ++TestN; break;
+		case 12: { static int32 St_ = 0; if (St_ == 0 && TestT > 8.1f) { Key(EKeys::B, false); Press(85); Press(80); H->HP = 300; St_ = 1; } else if (St_ == 1 && TestT > 8.3f) { Shot(TEXT("input_shop.png")); Key(EKeys::Two, true); St_ = 2; } else if (St_ == 2 && TestT > 8.6f) { Key(EKeys::Two, false); const bool bOk = bShop && H->Find(5) == 0 && H->RegenT > 0 && H->Find(0) < 0; bShop = false; H->HP = H->MaxHP; H->Gold = 5000; H->Buy(8); const bool bMix = H->Buy(12) && H->Find(12) >= 0 && H->Find(5) < 0 && H->Find(8) < 0 && FMath::Abs(H->Gold - (5000 - 350 - 750)) < 60; H->Sell(H->Find(12)); H->Gold = 1000; UE_LOG(LogTemp, Display, TEXT("INPUT parts combine into an artefact %s"), bMix ? TEXT("OK") : TEXT("FAIL")); Say(TEXT("shop opens, sells a blade, a flask heals"), bOk); } } break;
 		case 13:
 			if (PauseN < 4)
 			{
@@ -184,7 +189,7 @@ void AMobaPlayer::InputTest(float Dt)
 				break;
 			}
 			for (AMobaUnit* U : TArray<AMobaUnit*>(ObjectPtrDecay(G->Units))) if (U->IsCreep()) U->Destroy();   // nobody else may take the last hit
-			for (int32 i = 1; i < 5; ++i) { G->Heroes[i]->bBot = false; G->Heroes[i]->OrderStop(); G->Heroes[i]->SetActorLocation(FMobaMap::Ground(FMobaMap::CampAt(i + 6))); }
+			for (int32 i = 0; i < 5; ++i) if (G->Heroes[i] != H) { G->Heroes[i]->bBot = false; G->Heroes[i]->OrderStop(); G->Heroes[i]->SetActorLocation(FMobaMap::Ground(FMobaMap::CampAt(i + 6))); }
 			{ AMobaUnit* U = G->Spawn(EKind::Sword, ETeam::Red, H->GetActorLocation() + FVector(420, -300, 0)); U->HP = 60; Prey = U; ++TestN; TestT = 20; } break;
 		case 14: if (Prey.IsValid()) MouseTo(Prey->GetActorLocation() + FVector(0, 0, 60)); if (TestT > 20.15f) { TestV = H->LastHits; Key(EKeys::RightMouseButton, true); ++TestN; } break;
 		case 15: if (TestT > 20.3f) { Key(EKeys::RightMouseButton, false); ++TestN; UE_LOG(LogTemp, Display, TEXT("INPUT after click: prey %s hp %.0f, order %d, target is prey %d"), Prey.IsValid() ? TEXT("exists") : TEXT("gone"), Prey.IsValid() ? Prey->HP : -1.f, int32(H->Order), H->Target == Prey); } break;
@@ -226,7 +231,7 @@ void AMobaPlayer::NetTest(float Dt)
 		if (bAgain) switch (TestN)
 		{
 			case 0: if (Guest && TestT > 4) { Say(TEXT("guest followed the restart"), G->Phase == EPhase::Select); Guest->Side = 1; Press(112); } else if (TestT > 60) { Say(TEXT("guest followed the restart"), false); FPlatformMisc::RequestExit(false); } break;
-			case 1: if (!Guest || TestT > 40) { Say(TEXT("a bot replaced the guest who left"), !Guest && G->Heroes[5] && G->Heroes[5]->bBot && G->Heroes[5]->Who.IsEmpty()); } break;
+			case 1: if (!Guest || TestT > 40) { Say(TEXT("a bot replaced the guest who left"), !Guest && G->Heroes[5] && !G->Heroes.ContainsByPredicate([&](const TObjectPtr<AMobaUnit>& V) { return V && V->Team == ETeam::Red && (!V->bBot || !V->Who.IsEmpty()); })); } break;
 			case 2: if (TestT > 3) FPlatformMisc::RequestExit(false); break;
 		}
 		else switch (TestN)
@@ -245,11 +250,11 @@ void AMobaPlayer::NetTest(float Dt)
 	if (bAgain) { if (H && G->Phase == EPhase::Play && G->Clock > 6 && G->Clock < 40) FPlatformMisc::RequestExit(false); return; }
 	switch (TestN)
 	{
-		case 0: if (Seat() && TestT > 1) { S_Seat(1, 1); ++TestN; TestT = 0; } break;
+		case 0: if (Seat() && TestT > 1) { S_Seat(1, 1, 0, true); ++TestN; TestT = 0; } break;
 		case 1: if (TestT > 2) { Say(TEXT("seat reached the host and came back"), Seat()->Side == 1 && Seat()->Hero == 1 && Page == Lobby); Shot(TEXT("net_lobby.png")); } break;
 		case 2: if (H && G->Clock > 4) { Say(TEXT("got a red hunter"), H->Team == ETeam::Red && H->Kind == EKind::Hunter && !H->bBot && G->MyTeam() == ETeam::Red && G->Units.Num() >= 30); TestP = H->GetActorLocation(); S_Move(FMobaMap::Ground(H->Spot() + FVector2D(-500, 500))); } break;
-		case 3: if (TestT > 3) { Say(TEXT("own order moves the hero"), FVector::Dist2D(TestP, H->GetActorLocation()) > 400); TestV = H->Mana; Eye = H->GetActorLocation(); S_Learn(0); S_Learn(1); S_Cast(0, H->GetActorLocation() + FVector(-400, 0, 0)); S_Buy(10); } break;
-		case 4: if (TestT > 1) { UE_LOG(LogTemp, Display, TEXT("NET guest: cool %.1f mana %.0f to %.0f weapon %d gold %.0f"), H->Cool[0], TestV, H->Mana, H->Items[0], H->Gold); Say(TEXT("learns one skill, casts, effects arrive"), H->Rank(0) == 1 && H->Rank(1) == 0 && H->Points == 0 && H->Cool[0] > 0 && H->Mana < TestV && FxN > 0); } break;
+		case 3: if (TestT > 3) { Say(TEXT("own order moves the hero"), FVector::Dist2D(TestP, H->GetActorLocation()) > 400); TestV = H->Mana; Eye = H->GetActorLocation(); S_Learn(0); S_Learn(1); S_Cast(0, H->GetActorLocation() + FVector(-400, 0, 0)); S_Buy(87); } break;
+		case 4: if (TestT > 1) { UE_LOG(LogTemp, Display, TEXT("NET guest: cool %.1f mana %.0f to %.0f boots %d gold %.0f"), H->Cool[0], TestV, H->Mana, H->Find(7) >= 0, H->Gold); Say(TEXT("learns one skill, casts, effects arrive"), H->Rank(0) == 1 && H->Rank(1) == 0 && H->Points == 0 && H->Cool[0] > 0 && H->Mana < TestV && FxN > 0); } break;
 		case 5: if (G->Clock > 20) { int32 C = 0; for (const AMobaUnit* U : G->Units) C += U && U->IsCreep(); { int32 Bad = 0; for (const AMobaUnit* U : G->Units) if (U && !U->Wears()) ++Bad; UE_LOG(LogTemp, Display, TEXT("NET guest: everyone wears their own skin %s"), Bad ? TEXT("FAIL") : TEXT("OK")); } Say(TEXT("creeps are here and the fog hides the enemy"), C > 20 && !G->Sees(ETeam::Red, G->Heroes[0]) && G->Heroes[0]->IsHidden()); Shot(TEXT("net_play.png")); } break;
 		case 6: if (G->Phase == EPhase::Over) { Say(TEXT("sees the end"), G->Winner == ETeam::Blue); } break;
 		case 7: if (TestT > 1) { Shot(TEXT("net_over.png")); bAgain = true; ++TestN; } break;
@@ -278,6 +283,7 @@ void AMobaPlayer::Press(int32 B)
 {
 	AMobaGame* G = GameOf(this); AMobaUnit* H = G->Me();
 	const FString Map = TEXT("/Game/Maps/Lane"); AMobaSeat* S = Seat(); if (B >= 30) G->Ui(TEXT("Click"));
+	if (B >= 30 && B < 30 + HeroNum) { if (S) S_Seat(B - 30, S->Side, S->bRolePicked ? S->Part : RoleOf(EKind(B - 30)), S->bRolePicked); return; }
 	if (B >= 200) { Wait = B - 200; KeyNote.Reset(); return; }
 	if (B >= 130)
 	{
@@ -288,8 +294,9 @@ void AMobaPlayer::Press(int32 B)
 	{
 		case 120: case 121: case 122: Tab = B - 120; KeyNote.Reset(); return;
 		case 123: Defaults(Tab); KeyNote.Reset(); Graphics(); SaveSettings(); return;
-		case 30: case 31: if (S) S_Seat(B - 30, S->Side); return;
-		case 110: case 111: if (S) S_Seat(S->Hero, B - 110); return;
+		case 110: case 111: if (S) S_Seat(S->Hero, B - 110, S->Part, S->bRolePicked); return;
+		case 113: case 114: case 115: case 116: case 117: if (S) S_Seat(S->Hero, S->Side, B - 113, true); return;
+		case 118: S_Bots((G->BotLevel + 1) % 3); return;
 		case 112: S_Start(); return;
 		case 40: if (GetNetMode() == NM_ListenServer) GetWorld()->ServerTravel(Map + TEXT("?listen")); else if (GetNetMode() == NM_Standalone) UGameplayStatics::OpenLevel(this, FName(*Map)); return;
 		case 50: bMenu = false; if (GetNetMode() == NM_Standalone) UGameplayStatics::SetGamePaused(this, false); return;
@@ -307,7 +314,9 @@ void AMobaPlayer::Press(int32 B)
 	if (!H || G->Phase != EPhase::Play) return;
 	if (B >= 60 && B < 65) { S_Learn(B - 60); return; }
 	if (B < 4) { FVector P = H->GetActorLocation(); Pick(P); S_Cast(B, P); }
-	else if (B < 23) S_Buy(B);
+	else if (B >= 10 && B < 16) { FVector P = H->GetActorLocation(); if (!Pick(P)) { FVector Q; if (GetHUD()) { FVector2D M; if (GetMousePosition(M.X, M.Y) && CastChecked<AMobaHUD>(GetHUD())->MapAt(M, Q)) P = Q; } } S_Use(B - 10, P); }
+	else if (B >= 70 && B < 74) ShopTab = B - 70;
+	else if (B < 23 || (B >= 80 && B < 80 + ItemNum)) S_Buy(B);
 }
 void AMobaPlayer::PlayerTick(float Dt)
 {
@@ -316,12 +325,18 @@ void AMobaPlayer::PlayerTick(float Dt)
 	if (FApp::HasFocus()) FApp::SetVolumeMultiplier(Opt[Vol] / 10.f);
 	if (Wait >= 0) { Pointer(true); Listen(); return; }
 	if (Hit(Mute)) { G->bMute = !G->bMute; G->Hear(G->bMute ? TEXT("Звук выключен") : TEXT("Звук включён")); }
-	if (WasInputKeyJustPressed(EKeys::Escape)) { if (G->Phase != EPhase::Select) { bMenu = !bMenu; Page = Main; if (GetNetMode() == NM_Standalone) UGameplayStatics::SetGamePaused(this, bMenu); } else if (Page != Main) Press(105); }
+	if (WasInputKeyJustPressed(EKeys::Escape) && bShop) { bShop = false; Held_ = -1; } else if (WasInputKeyJustPressed(EKeys::Escape)) { if (G->Phase != EPhase::Select) { bMenu = !bMenu; Page = Main; if (GetNetMode() == NM_Standalone) UGameplayStatics::SetGamePaused(this, bMenu); } else if (Page != Main) Press(105); }
 	bScore = Held(Scores);
 	if (const AMobaCamera* C = Cast<AMobaCamera>(GetPawn()); C && GetNetMode() == NM_Client && (EyeT -= Dt) <= 0) { EyeT = .25f; S_Eye(C->Focus); }
 	FVector2D M; float X = 0, Y = 0; const bool bMouse = GetMousePosition(X, Y); M = FVector2D(X, Y); const int32 Over = GetHUD() ? CastChecked<AMobaHUD>(GetHUD())->ButtonAt(M) : -1;
 	Pointer(bMenu || G->Phase != EPhase::Play || Over >= 0);
-	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && Over >= 0) { Press(Over); return; }
+	if (Over >= 10 && Over < 16 && G->Phase == EPhase::Play && G->Me())
+	{
+		// the bag: with the shop open the left button carries things between slots and the right one sells
+		const int32 Slot = Over - 10; if (bShop && WasInputKeyJustPressed(EKeys::RightMouseButton)) { S_Sell(Slot); return; }
+		if (bShop && WasInputKeyJustPressed(EKeys::LeftMouseButton)) { if (Held_ < 0) Held_ = G->Me()->Bag[Slot] ? Slot : -1; else { S_Swap(Held_, Slot); Held_ = -1; } return; }
+	}
+	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && Over >= 0) { if (Over != 99) Press(Over); return; }
 	if (bMenu) return;
 	if (G->Phase == EPhase::Play) MoveCamera(Dt, M, bMouse);
 	if (G->Phase == EPhase::Select && Page == Join) { Typing(); return; }
@@ -340,7 +355,8 @@ void AMobaPlayer::PlayerTick(float Dt)
 	if (Hit(EAct::Stop)) S_Stop();
 	const bool bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);   // with Ctrl a skill key learns instead of casting
 	for (int32 i = 0; i < 4; ++i) if (Hit(EAct(SkillQ + i))) Press(bCtrl ? 60 + i : i);
-	for (int32 i = 0; i < 6; ++i) if (Hit(EAct(Buy1 + i))) Press(i < 3 ? 20 + i : 7 + i);
+	for (int32 i = 0; i < 6; ++i) if (Hit(EAct(Item1 + i))) Press(10 + i);
+	if (Hit(EAct::Shop)) { bShop = !bShop; Held_ = -1; G->Ui(TEXT("Click")); }
 }
 
 void AMobaPlayer::UpdateHalo()
@@ -423,7 +439,7 @@ void AMobaHUD::Bars(AMobaGame* G, AMobaUnit* Me)
 		if (U->IsHero())
 		{
 			for (float Q = 200; Q < U->MaxHP; Q += 200) Box(X + W * Q / U->MaxHP, Y, 1.5f, H * (FMath::Fmod(Q, 1000.f) < 1 ? 1.f : .5f), FLinearColor(0, 0, 0, .75f)); Fill(X, Y + H + 2, W, 5, U->Mana / U->MaxMana, FLinearColor(.12f, .34f, 1));
-			Box(X - 29, Y - 3, 25, 28, FLinearColor(.005f, .006f, .008f, .92f)); Text(FString::FromInt(U->Level), X - 16, Y + 1, 17, Gold, 1); if (U->HasTrophy()) Pic(TEXT("I_Trophy"), X + W + 5, Y - 4, 28, 28); Text(U->StunT > 0 ? TEXT("ОГЛУШЁН") : U->Who.IsEmpty() ? Def(U->Kind).Title : *U->Who, P.X, Y - 26, 16, U->StunT > 0 ? FLinearColor(1, .8f, .2f) : FLinearColor::White, 1);
+			Box(X - 29, Y - 3, 25, 28, FLinearColor(.005f, .006f, .008f, .92f)); Text(FString::FromInt(U->Level), X - 16, Y + 1, 17, Gold, 1); if (U->HasTrophy()) Pic(TEXT("I_Trophy"), X + W + 5, Y - 4, 28, 28); if (U->Shield > 0) Box(X, Y, W * FMath::Min(1.f, U->Shield / U->MaxHP), 4, FLinearColor(.8f, 1, .9f, .9f)); const TCHAR* Bad = U->StunT > 0 ? TEXT("ОГЛУШЁН") : U->RootT > 0 ? TEXT("КОРНИ") : U->SilenceT > 0 ? TEXT("НЕМОТА") : U->ChannelT > 0 ? TEXT("ПЕРЕНОС") : nullptr; Text(Bad ? Bad : U->Who.IsEmpty() ? Def(U->Kind).Title : *U->Who, P.X, Y - 26, 16, Bad ? FLinearColor(1, .8f, .2f) : FLinearColor::White, 1);
 		}
 	}
 	for (const FFloatText& T : G->Texts) { const FVector P = Project(T.P + FVector(0, 0, T.T * 90)) / K; FLinearColor C = T.C; C.A = FMath::Clamp(2.2f - T.T * 2, 0.f, 1.f); if (P.Z > 0) Text(T.S, P.X, P.Y, T.Size * (1 + .5f * FMath::Max(0.f, .15f - T.T) / .15f), C, 1); }
@@ -437,6 +453,7 @@ void AMobaHUD::Map(AMobaGame* G)
 	for (int32 i = 0; i < FMobaMap::CampNum(); ++i) if (G->CampMask & 1 << i) { const FVector2D P = At(FVector(FMobaMap::CampAt(i), 0)); Pic(TEXT("I_M_Camp"), P.X - 5, P.Y - 5, 10, 10); }
 	if (IsValid(G->Boss) && G->Boss->Alive()) { const FVector2D P = At(G->Boss->GetActorLocation()); Pic(TEXT("I_M_BossMark"), P.X - 9, P.Y - 9, 18, 18); }
 	if (G->bTrophyOnGround) { const FVector2D P = At(G->TrophyAt); const float Q = 18 + 4 * FMath::Sin(G->Clock * 5); Pic(TEXT("I_Trophy"), P.X - Q / 2, P.Y - Q / 2, Q, Q); }
+	for (const AMobaThing* Th : G->Things) if (Th && (Th->Type == EThing::Rune || (Th->Type == EThing::Ward && Th->Team == G->MyTeam()))) { const FVector2D P = At(Th->GetActorLocation()); const float Q = Th->Type == EThing::Rune ? 17 : 12; Pic(Th->Type == EThing::Rune ? FString::Printf(TEXT("I_Rune_%d"), Th->Sub) : FString(TEXT("I_G_2")), P.X - Q / 2, P.Y - Q / 2, Q, Q); }
 	const float Now = G->Clock;
 	for (int32 Pass = 0; Pass < 3; ++Pass) for (AMobaUnit* U : G->Units)
 	{
@@ -458,13 +475,13 @@ void AMobaHUD::Map(AMobaGame* G)
 	Pic(TEXT("I_Glass"), X, Y, W, H); Pic(TEXT("MapFrame"), FX, FY, 300 * Z, 300 * Z);
 }
 void AMobaHUD::Panel(AMobaGame* G, AMobaUnit* H)
-{
+{ const AMobaPlayer* PC = CastChecked<AMobaPlayer>(PlayerOwner);
 	const float X = FMath::Max(270.f, Canvas->SizeX / K / 2 - 620), Y = Canvas->SizeY / K - 206; Pic(TEXT("Main"), X, Y, 1240, 200);
 	Icon(Def(H->Kind).Asset, X + 18, Y + 14, 150, H->Alive() ? 1 : .25f); if (!H->Alive()) Text(FString::FromInt(FMath::CeilToInt(H->RespawnT)), X + 93, Y + 60, 52, FLinearColor::White, 1); Pic(TEXT("I_M_Dot_B"), X + 93 - 33, Y + 172 - 33, 66, 66, FLinearColor(.05f, .05f, .05f)); Text(FString::FromInt(H->Level), X + 93, Y + 159, 23, Gold, 1);
 	const float Need = AMobaUnit::NeedXP(H->Level); Fill(X + 202, Y + 46, 240, 30, H->HP / H->MaxHP, FLinearColor(.10f, .55f, .10f), H->Ghost); Fill(X + 202, Y + 82, 240, 22, H->Mana / H->MaxMana, FLinearColor(.07f, .25f, .85f)); Fill(X + 202, Y + 110, 240, 12, H->Level >= AMobaUnit::MaxLevel ? 1 : H->XP / Need, FLinearColor(.75f, .48f, .08f));
 	Text(FString::Printf(TEXT("%d / %d"), int32(H->HP), int32(H->MaxHP)), X + 322, Y + 51, 18, FLinearColor::White, 1); Text(FString::Printf(TEXT("%d / %d"), int32(H->Mana), int32(H->MaxMana)), X + 322, Y + 84, 15, FLinearColor::White, 1);
-	Text(FString::FromInt(int32(H->Gold)), X + 258, Y + 138, 24, Gold, 1); Text(TEXT("золото"), X + 258, Y + 162, 11, Dim, 1, false); Text(FString::Printf(TEXT("Урон  %d"), int32(H->Damage())), X + 330, Y + 137, 15, FLinearColor(.9f, .87f, .8f)); Text(FString::Printf(TEXT("Скорость  %d"), int32(H->MoveSpeed())), X + 330, Y + 158, 15, FLinearColor(.9f, .87f, .8f));
-	const AMobaPlayer* PC = CastChecked<AMobaPlayer>(PlayerOwner); FString Tip; float MX = 0, MY = 0; PlayerOwner->GetMousePosition(MX, MY); const float Now = GetWorld()->GetTimeSeconds();
+	Text(FString::FromInt(int32(H->Gold)), X + 258, Y + 138, 24, Gold, 1); Text(FString::Printf(TEXT("магазин: %s"), *PC->Label(EAct::Shop)), X + 258, Y + 162, 11, H->AtHome() ? Gold : Dim, 1, false); Text(FString::Printf(TEXT("Урон  %d"), int32(H->Damage())), X + 330, Y + 137, 15, FLinearColor(.9f, .87f, .8f)); Text(FString::Printf(TEXT("Скорость  %d"), int32(H->MoveSpeed())), X + 330, Y + 158, 15, FLinearColor(.9f, .87f, .8f));
+	FString Tip; float MX = 0, MY = 0; PlayerOwner->GetMousePosition(MX, MY); const float Now = GetWorld()->GetTimeSeconds();
 	auto Cell = [&](int32 Id, float Bx, float By, float S, const FString& Art_, bool bOn) { const FBox2D R(FVector2D(Bx, By) * K, FVector2D(Bx + S, By + S) * K); Buttons.Add({Id, R}); const bool bHot = R.IsInside(FVector2D(MX, MY)); Icon(Art_, Bx, By, S, bOn ? (bHot ? 1.35f : 1.05f) : .26f); return bHot; };
 	auto Key = [&](const FString& T, float Bx, float By, float S, bool bOn) { Box(Bx, By, S, S, FLinearColor(.008f, .009f, .011f, .9f)); Text(T.Left(3), Bx + S / 2, By + S * (T.Len() > 1 ? .24f : .08f), S * (T.Len() > 1 ? .42f : .72f), bOn ? Gold : Dim, 1); };
 	for (int32 i = 0; i < 4; ++i)
@@ -493,12 +510,16 @@ void AMobaHUD::Panel(AMobaGame* G, AMobaUnit* H)
 		const bool bHot = R.IsInside(FVector2D(MX, MY)); Box(Bx - 2, By - 2, S + 4, S + 4, FLinearColor(0, 0, 0, .9f)); Box(Bx, By, S, S, bHot ? FLinearColor(1, .9f, .5f) : FLinearColor(1 * Gl, .7f * Gl, .15f * Gl)); Text(TEXT("+"), Bx + S / 2, By - 1, S * .85f, FLinearColor(.08f, .05f, .01f), 1);
 		if (bHot) Tip = i == 4 ? FString(TEXT("Закалка: +80 здоровья и +12 урона, до трёх раз")) : FString::Printf(TEXT("%s: прокачать до ранга %d"), Ability(H->Kind, i).Title, H->Rank(i) + 1);
 	}
-	static const TCHAR* ShopTip[] = {TEXT("Оружие: +14 к урону"), TEXT("Броня: +130 здоровья и меньше урона по тебе"), TEXT("Сапоги: +25 к скорости"), TEXT("Щитовик в каждую волну: крепкий, отвлекает врагов"), TEXT("Лучник в каждую волну: сильный урон издалека"), TEXT("Знаменосец в каждую волну: +30% урона крипам рядом")};
-	for (int32 r = 0; r < 2; ++r) for (int32 i = 0; i < 3; ++i)
+	for (int32 i = 0; i < 6; ++i)
 	{
-		const bool bW = r == 0; const int32 N = bW ? G->WaveExtra[int32(H->Team)][i] : H->Items[i], Mx = bW ? AMobaUnit::WaveMax(i) : 5; const float Cost = bW ? H->WaveCost(i) : H->ItemCost(i); const bool bFull = N >= Mx, bOn = !bFull && H->Gold >= Cost; const float Bx = X + 926 + i * 102, By = Y + 40 + r * 76;
-		if (Cell(bW ? 20 + i : 10 + i, Bx, By, 58, FString::Printf(TEXT("%s_%d"), bW ? TEXT("Wave") : TEXT("Item"), i), bOn || bFull)) Tip = ShopTip[bW ? 3 + i : i];
-		Key(PC->Label((bW ? Buy1 : Buy4) + i), Bx + 2, By + 2, 18, bOn); for (int32 k = 0; k < Mx; ++k) Box(Bx + 65 + k * 6, By + 10, 4, 14, k < N ? Gold : FLinearColor(.12f, .12f, .13f)); Text(bFull ? TEXT("всё") : FString::FromInt(int32(Cost)), Bx + 65, By + 30, 15, bOn ? Gold : Dim);
+		const float Bx = X + 926 + i % 3 * 98, By = Y + 36 + i / 3 * 76, S = 68; const int32 I = H->Bag[i] - 1; const bool bUse = I >= 0 && (I < 5 || Item(I).Cool > 0);
+		if (I < 0) { Box(Bx, By, S, S, FLinearColor(.02f, .022f, .026f, .85f)); Buttons.Add({10 + i, FBox2D(FVector2D(Bx, By) * K, FVector2D(Bx + S, By + S) * K)}); }
+		else
+		{
+			if (Cell(10 + i, Bx, By, S, FString::Printf(TEXT("G_%d"), I), H->BagCool[i] <= 0)) Tip = FString::Printf(TEXT("%s.  %s%s"), Item(I).Title, Item(I).Hint, PC->bShop ? *FString::Printf(TEXT(".  Правая кнопка: продать за %d"), Item(I).Cost / 2) : TEXT(""));
+			if (H->Num[i] > 1) Text(FString::FromInt(H->Num[i]), Bx + S - 11, By + S - 22, 17, FLinearColor::White, 1); if (H->BagCool[i] > 1) Text(FString::FromInt(FMath::CeilToInt(H->BagCool[i])), Bx + S / 2, By + 18, 27, FLinearColor::White, 1);
+		}
+		if (PC->Held_ == i) for (int32 e = 0; e < 4; ++e) Box(Bx + (e == 1 ? S - 3 : 0), By + (e == 3 ? S - 3 : 0), e < 2 ? 3 : S, e < 2 ? S : 3, Gold); Key(PC->Label(Item1 + i), Bx + 2, By + 2, 19, bUse);
 	}
 	if (!Tip.IsEmpty()) { Pic(TEXT("Tip"), X + 120, Y - 60, 1000, 62); Text(Tip, X + 620, Y - 41, 18, FLinearColor(.95f, .92f, .85f), 1, false); }
 }
@@ -530,6 +551,7 @@ void AMobaHUD::DrawHUD()
 	for (int32 i = 0; i < G->Feed.Num(); ++i) if (G->Clock - G->Feed[i].Value < 7) Text(G->Feed[i].Key, 24, 24 + i * 28, 19, FLinearColor(1, .95f, .85f));
 	if (!H->Alive() && G->Phase == EPhase::Play) Text(FString::Printf(TEXT("Возрождение через %d"), FMath::CeilToInt(H->RespawnT)), C, 420, 40, FLinearColor::White, 1);
 	AMobaPlayer* PC = Cast<AMobaPlayer>(PlayerOwner); if (!PC) return;
+	if (PC->bShop && G->Phase == EPhase::Play && !PC->bMenu) Store(G, H, PC);
 	if (G->Phase == EPhase::Over)
 	{
 		Box(0, 0, SW, SH, FLinearColor(0, .01f, .015f, .72f)); const bool bWin = G->Winner == G->MyTeam(); Text(bWin ? TEXT("ПОБЕДА") : TEXT("ПОРАЖЕНИЕ"), C, 120, 84, bWin ? Gold : RedC, 1); Score(G, 260);
@@ -558,6 +580,32 @@ void AMobaHUD::Score(AMobaGame* G, float Y)
 			const bool bOurs = U->Team == G->MyTeam() || G->Phase == EPhase::Over; const FString V[] = {FString::FromInt(U->Level), FString::FromInt(U->Kills), FString::FromInt(U->Deaths), FString::FromInt(U->LastHits), bOurs ? FString::FromInt(int32(U->Gold)) : FString(TEXT("?"))}; for (int32 k = 0; k < 5; ++k) Text(V[k], X + 500 + k * 118, Ry + 8, 17, k == 4 ? Gold : FLinearColor::White, 1);
 		}
 	}
+}
+/** the shop: used up, simple, combined, and the waves of the whole team */
+void AMobaHUD::Store(AMobaGame* G, AMobaUnit* H, AMobaPlayer* PC)
+{
+	const float C = Canvas->SizeX / K / 2, X = C - 470, Y = 150; float MX = 0, MY = 0; PC->GetMousePosition(MX, MY); static const TCHAR* Tabs[] = {TEXT("Расходники"), TEXT("Шмотки"), TEXT("Артефакты"), TEXT("Волна")}; FString Tip; const TCHAR* No = nullptr;
+	Box(X - 6, Y - 6, 952, 612, FLinearColor(.25f, .17f, .06f, .95f)); Box(X, Y, 940, 600, FLinearColor(.012f, .015f, .02f, .96f)); Text(TEXT("МАГАЗИН"), X + 24, Y + 14, 28, Gold); Text(FString::Printf(TEXT("%d золота"), int32(H->Gold)), X + 916 - 150, Y + 20, 22, Gold);
+	if (H->Alive() && !H->AtHome()) Text(TEXT("Купить можно только на базе"), C, Y + 22, 18, FLinearColor(1, .5f, .3f), 1, false);
+	auto Good = [&](int32 I, float Bx, float By, float S, bool bName)
+	{
+		const FBox2D R(FVector2D(Bx, By) * K, FVector2D(Bx + S, By + S) * K); const bool bHot = R.IsInside(FVector2D(MX, MY)); const TCHAR* Why = H->Refuse(I); const int32 P = H->Price(I); Icon(FString::Printf(TEXT("G_%d"), I), Bx, By, S, !Why ? (bHot ? 1.35f : 1.05f) : .34f); Buttons.Add({80 + I, R}); if (bHot) { Tip = FString::Printf(TEXT("%s: %s"), Item(I).Title, Item(I).Hint); No = Why; }
+		if (H->Find(I) >= 0) Box(Bx, By + S - 5, S, 5, FLinearColor(.2f, .9f, .4f)); if (bName) { Text(Item(I).Title, Bx + S / 2, By + S + 6, 16, FLinearColor(.9f, .9f, .86f), 1); Text(P < Item(I).Cost ? FString::Printf(TEXT("%d вместо %d"), P, Item(I).Cost) : FString::FromInt(P), Bx + S / 2, By + S + 27, 16, H->Gold >= P ? Gold : Dim, 1); }
+	};
+	Text(FString::Printf(TEXT("Советуем (%s):"), RoleName(H->Part)), X + 24, Y + 68, 17, Dim, 0, false); { int32 k = 0; for (int32 I : Build(H->Part)) Good(I, X + 330 + 66 * k++, Y + 56, 54, false); }
+	for (int32 i = 0; i < 4; ++i) { Button(70 + i, X + 20 + i * 228, Y + 126, 216, 54, TEXT(""), Tabs[i], TEXT(""), PC->ShopTab == i); if (PC->ShopTab == i) Box(X + 40 + i * 228, Y + 176, 176, 4, Gold); }
+	if (PC->ShopTab < 3) { static const int32 From[] = {0, 5, 12, 18}; int32 k = 0; for (int32 I = From[PC->ShopTab]; I < From[PC->ShopTab + 1]; ++I, ++k) { const float Bx = X + 62 + k % 4 * 225, By = Y + 206 + k / 4 * 160; Good(I, Bx, By, 92, true); if (Item(I).A >= 0) { Icon(FString::Printf(TEXT("G_%d"), Item(I).A), Bx + 98, By + 8, 34); Icon(FString::Printf(TEXT("G_%d"), Item(I).B), Bx + 98, By + 48, 34); } if (I == 2) Text(FString::Printf(TEXT("есть %d"), G->Stock[int32(H->Team)]), Bx + 100, By + 34, 15, Dim, 0, false); } }
+	else
+	{
+		static const TCHAR* W[] = {TEXT("Щитовик"), TEXT("Лучник"), TEXT("Знаменосец")}; static const TCHAR* Wt[] = {TEXT("Щитовик в каждую волну на всех линиях: крепкий, отвлекает врагов"), TEXT("Лучник в каждую волну на всех линиях: сильный урон издалека"), TEXT("Знаменосец в каждую волну на всех линиях: +30% урона крипам рядом")};
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const int32 N = G->WaveExtra[int32(H->Team)][i], Mx = AMobaUnit::WaveMax(i); const float Bx = X + 130 + i * 280, By = Y + 230, Cost = H->WaveCost(i); const FBox2D R(FVector2D(Bx, By) * K, FVector2D(Bx + 120, By + 120) * K); const bool bHot = R.IsInside(FVector2D(MX, MY)), bOn = N < Mx && H->Gold >= Cost;
+			Icon(FString::Printf(TEXT("Wave_%d"), i), Bx, By, 120, bOn ? (bHot ? 1.35f : 1.05f) : .34f); Buttons.Add({20 + i, R}); if (bHot) Tip = Wt[i]; Text(W[i], Bx + 60, By + 128, 18, FLinearColor(.9f, .9f, .86f), 1); Text(N >= Mx ? FString(TEXT("всё куплено")) : FString::FromInt(int32(Cost)), Bx + 60, By + 152, 17, bOn ? Gold : Dim, 1); for (int32 k = 0; k < Mx; ++k) Box(Bx + 128, By + 10 + k * 22, 10, 16, k < N ? Gold : FLinearColor(.12f, .12f, .13f));
+		}
+	}
+	Box(X + 14, Y + 540, 912, 46, FLinearColor(.03f, .035f, .045f, .9f)); Text(Tip.IsEmpty() ? FString(TEXT("Левая кнопка: купить. В сумке: левая переносит, правая продаёт за полцены")) : No ? FString::Printf(TEXT("%s  (%s)"), *Tip, No) : Tip, C, Y + 552, 17, Tip.IsEmpty() ? Dim : FLinearColor(.95f, .92f, .85f), 1, false);
+	Buttons.Add({99, FBox2D(FVector2D(X - 6, Y - 6) * K, FVector2D(X + 946, Y + 606) * K)});   // clicks between the goods do not reach the ground
 }
 /** three tabs: keys and camera, picture, sound */
 void AMobaHUD::Options(AMobaGame* G, AMobaPlayer* PC)
@@ -609,7 +657,7 @@ void AMobaHUD::Menu(AMobaGame* G, AMobaPlayer* PC)
 	}
 	else if (PC->Page == AMobaPlayer::Help)
 	{
-		const TCHAR* L[] = {TEXT("Правая кнопка мыши: идти или атаковать. S: стоп. Tab: счёт. Esc: меню. M: звук. Все клавиши можно сменить в настройках."), TEXT("Камера: край экрана, стрелки, средняя кнопка мыши или миникарта. Пробел: к герою. Y: следовать. Колесо: высота."), TEXT("Q W E R: навыки в сторону курсора. За уровень дают очко: нажми плюс над навыком или Ctrl и его клавишу."), TEXT("Последний ранг навыка: мастерство с новым свойством."), TEXT("Добей крипа сам, и получишь золото: полоска здоровья становится золотой, когда хватит одного удара."), TEXT("Своего крипа с половиной здоровья тоже можно добить: враг не получит золото."), TEXT("1 2 3: усилить крипов своей команды на всех линиях. 4 5 6: усилить героя. На базе здоровье восстанавливается."), TEXT("С пятой минуты в лесу живут монстры: они дают золото и опыт и умеют давать сдачи."), TEXT("В реке просыпается Каменный страж. Кто унесёт его трофей, бьёт сильнее и лечится ударами, пока жив."), TEXT("Сломай все башни на любой линии, а потом трон.")};
+		const TCHAR* L[] = {TEXT("Правая кнопка мыши: идти или атаковать. S: стоп. Tab: счёт. Esc: меню. M: звук. Все клавиши можно сменить в настройках."), TEXT("Камера: край экрана, стрелки, средняя кнопка мыши или миникарта. Пробел: к герою. Y: следовать. Колесо: высота."), TEXT("Q W E R: навыки в сторону курсора. За уровень дают очко: нажми плюс над навыком или Ctrl и его клавишу."), TEXT("Последний ранг навыка: мастерство с новым свойством. В реке каждые две минуты появляется руна."), TEXT("Добей крипа сам, и получишь золото: полоска здоровья становится золотой, когда хватит одного удара."), TEXT("Своего крипа с половиной здоровья тоже можно добить: враг не получит золото."), TEXT("B: магазин, купить можно на базе. 1-6: предметы из сумки. Во вкладке «Волна» усиливают крипов всей команды."), TEXT("С пятой минуты в лесу живут монстры: они дают золото и опыт и умеют давать сдачи."), TEXT("В реке просыпается Каменный страж. Кто унесёт его трофей, бьёт сильнее и лечится ударами, пока жив."), TEXT("Сломай все башни на любой линии, а потом трон.")};
 		for (int32 i = 0; i < 10; ++i) Text(L[i], C, 262 + i * 40, 20, FLinearColor(.88f, .9f, .92f), 1, false); Item(105, 700, TEXT("Назад"));
 	}
 	else
@@ -619,16 +667,24 @@ void AMobaHUD::Menu(AMobaGame* G, AMobaPlayer* PC)
 		for (int32 t = 0; t < 2; ++t)
 		{
 			const float X = C - 620 + t * 860; Button(110 + t, X, 250, 380, 80, TEXT(""), t ? TEXT("Дикий Корень") : TEXT("Застава"), Me->Side == t ? TEXT("твоя сторона") : TEXT("перейти сюда"), true); if (Me->Side == t) Box(X + 14, 322, 352, 4, t ? RedC : BlueC);
-			int32 R = 0; for (const APlayerState* P : G->PlayerArray) if (const AMobaSeat* S = Cast<AMobaSeat>(P); S && S->Side == t && R < 5) { const float Y = 345 + R++ * 58; Box(X + 10, Y, 360, 52, S == Me ? FLinearColor(.20f, .15f, .04f, .9f) : FLinearColor(.02f, .025f, .03f, .85f)); Icon(S->Hero ? TEXT("Hunter") : TEXT("Captain"), X + 14, Y + 4, 44); Text(S->GetPlayerName(), X + 74, Y + 8, 19); Text(S->Hero ? TEXT("Охотник") : TEXT("Капитан"), X + 74, Y + 30, 14, Dim, 0, false); }
+			int32 R = 0; for (const APlayerState* P : G->PlayerArray) if (const AMobaSeat* S = Cast<AMobaSeat>(P); S && S->Side == t && R < 5) { const float Y = 345 + R++ * 58; Box(X + 10, Y, 360, 52, S == Me ? FLinearColor(.20f, .15f, .04f, .9f) : FLinearColor(.02f, .025f, .03f, .85f)); Icon(Def(EKind(S->Hero)).Asset, X + 14, Y + 4, 44); Text(S->GetPlayerName(), X + 74, Y + 8, 19); Text(FString::Printf(TEXT("%s, %s"), Def(EKind(S->Hero)).Title, RoleName(S->Part)), X + 74, Y + 30, 14, Dim, 0, false); }
 			for (; R < 5; ++R) { const float Y = 345 + R * 58; Box(X + 10, Y, 360, 52, FLinearColor(.02f, .025f, .03f, .5f)); Text(TEXT("Бот"), X + 74, Y + 16, 17, Dim, 0, false); }
 		}
-		Text(TEXT("Твой герой"), C, 262, 22, FLinearColor::White, 1); const TCHAR* About[] = {TEXT("Ближний бой, крепкий"), TEXT("Дальний бой, хрупкий")};
-		for (int32 i = 0; i < 2; ++i) { const float Y = 300 + i * 138; Button(30 + i, C - 190, Y, 380, 130, TEXT(""), TEXT(""), TEXT(""), true); Icon(Def(EKind(i)).Asset, C - 168, Y + 20, 90, Me->Hero == i ? 1.1f : .45f); Text(Def(EKind(i)).Title, C + 48, Y + 32, 30, Me->Hero == i ? Gold : FLinearColor::White, 1); Text(About[i], C + 48, Y + 78, 14, Dim, 1, false); }
-		if (Me->bHost) Button(112, C - 190, 590, 380, 100, TEXT(""), TEXT("В бой!"), Net == NM_Standalone ? TEXT("против ботов") : TEXT("начать для всех"), true); else Text(TEXT("Ждём, когда хозяин начнёт бой"), C, 625, 20, Gold, 1); Button(105, C - 190, 700, 380, 76, TEXT(""), TEXT("Выйти в меню"), TEXT(""), true);
+		Text(TEXT("Твоя роль"), C, 236, 19, FLinearColor::White, 1); static const TCHAR* Short[] = {TEXT("Керри"), TEXT("Мидер"), TEXT("Танк"), TEXT("Поддержка"), TEXT("Полная подд.")};
+		for (int32 r = 0; r < 5; ++r) { const float Bx = C - 224 + r % 3 * 151 + (r > 2 ? 75 : 0), By = 262 + r / 3 * 46; Button(113 + r, Bx, By, 146, 42, TEXT(""), Short[r], TEXT(""), Me->Part == r); if (Me->Part == r) Box(Bx + 12, By + 37, 122, 3, Gold); }
+		float HX = 0, HY = 0; PC->GetMousePosition(HX, HY); int32 Look = Me->Hero;
+		for (int32 i = 0; i < HeroNum; ++i)
+		{
+			const float Bx = C - 224 + i % 5 * 91, By = 366 + i / 5 * 104, S = 82; const FBox2D R(FVector2D(Bx, By) * K, FVector2D(Bx + S, By + S) * K); const bool bHot = R.IsInside(FVector2D(HX, HY)), bFit = RoleOf(EKind(i)) == Me->Part; if (bHot) Look = i; Buttons.Add({30 + i, R});
+			if (Me->Hero == i || bFit) Box(Bx - 3, By - 3, S + 6, S + 6, Me->Hero == i ? Gold : FLinearColor(.12f, .45f, .4f)); Icon(Def(EKind(i)).Asset, Bx, By, S, bHot ? 1.3f : Me->Hero == i ? 1.1f : .75f);
+		}
+		{ const FUnitDef& D = Def(EKind(Look)); Text(FString::Printf(TEXT("%s: %s, %s"), D.Title, RoleName(RoleOf(EKind(Look))), D.bRanged ? TEXT("дальний бой") : TEXT("ближний бой")), C, 574, 18, Gold, 1); FString Hover_; for (int32 i = 0; i < 4; ++i) { const float Bx = C - 118 + i * 60; const FBox2D R(FVector2D(Bx, 602) * K, FVector2D(Bx + 54, 656) * K); Icon(FString::Printf(TEXT("%s_%d"), D.Asset, i), Bx, 602, 54); if (R.IsInside(FVector2D(HX, HY))) Hover_ = FString::Printf(TEXT("%s. %s"), Ability(EKind(Look), i).Title, Ability(EKind(Look), i).Hint); } if (!Hover_.IsEmpty()) { Pic(TEXT("Tip"), C - 420, 940, 840, 60); Text(Hover_, C, 958, 18, FLinearColor(.95f, .92f, .85f), 1, false); } }
+		static const TCHAR* Lv[] = {TEXT("Боты: лёгкие"), TEXT("Боты: средние"), TEXT("Боты: сложные")}; if (Me->bHost) Button(118, C - 190, 664, 380, 50, TEXT(""), Lv[G->BotLevel % 3], TEXT(""), true); else Text(Lv[G->BotLevel % 3], C, 676, 18, Dim, 1);
+		if (Me->bHost) Button(112, C - 190, 718, 380, 84, TEXT(""), TEXT("В бой!"), Net == NM_Standalone ? TEXT("против ботов") : TEXT("начать для всех"), true); else Text(TEXT("Ждём, когда хозяин начнёт бой"), C, 744, 20, Gold, 1); Button(105, C - 190, 806, 380, 60, TEXT(""), TEXT("Выйти в меню"), TEXT(""), true);
 		if (Net == NM_ListenServer)
 		{
-			Text(TEXT("Скажи другу один из этих адресов:"), C, 800, 20, FLinearColor::White, 1, false); Text(PC->MyAddresses.Num() ? FString::Join(PC->MyAddresses, TEXT("     ")) : FString(TEXT("адрес не найден")), C, 830, 26, Gold, 1);
-			Text(TEXT("Вы в одной домашней сети: подойдёт 192.168... Играете через интернет: поставьте оба Radmin VPN и возьмите адрес 26..."), C, 872, 16, Dim, 1, false); Text(TEXT("При первом запуске Windows спросит разрешение для сети: нажми «Разрешить»."), C, 896, 16, Dim, 1, false);
+			Text(TEXT("Скажи другу один из этих адресов:"), C, 872, 20, FLinearColor::White, 1, false); Text(PC->MyAddresses.Num() ? FString::Join(PC->MyAddresses, TEXT("     ")) : FString(TEXT("адрес не найден")), C, 898, 26, Gold, 1);
+			Text(TEXT("Вы в одной домашней сети: подойдёт 192.168... Играете через интернет: поставьте оба Radmin VPN и возьмите адрес 26..."), C, 1004, 16, Dim, 1, false); Text(TEXT("При первом запуске Windows спросит разрешение для сети: нажми «Разрешить»."), C, 1028, 16, Dim, 1, false);
 		}
 	}
 }
