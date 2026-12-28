@@ -170,7 +170,7 @@ def beard(m, z, hair, L=.26, y=0, k=1, tilt=6):
 
 WCAPE = knots([(1.58, 'spine_02'), (1.38, 'cape_01'), (.88, 'cape_02'), (.38, 'cape_03')])
 def captain():
-    m = Model('SM_Captain', 2.2)
+    m = Model('SM_Captain', 2.2); m.seg = 2
     dome = lambda rx, ry, h, k=.55: body([(0, rx, ry), (h*.45, rx*.93, ry*.93), (h*.82, rx*.68, ry*.68), (h, rx*k*.6, ry*k*.6)], 8, 3)
     M = dict(mat='Metal')
     m.j.update(pelvis=(0, 0, .97), spine_01=(0, 0, 1.08), spine_02=(0, 0, 1.28), head=(0, 0, 1.72), plume=(0, .05, 2.28), cape_01=(0, .3, 1.6), cape_02=(0, .4, 1.12), cape_03=(0, .47, .62))
@@ -278,7 +278,7 @@ def captain():
     return m.finish()
 
 def hunter():
-    m = Model('SM_Hunter', 2.0); g = random.Random(6); M = dict(mat='Metal')
+    m = Model('SM_Hunter', 2.0); m.seg = 2; g = random.Random(6); M = dict(mat='Metal')
     pants, vest = hexc('33302f'), hexc('5d3d29')
     m.j.update(pelvis=(0, 0, .95), spine_01=(0, 0, 1.05), spine_02=(0, 0, 1.24), head=(0, 0, 1.64), cape_01=(0, .27, 1.52), cape_02=(0, .36, 1.1), cape_03=(0, .42, .7))
     for s in (-1, 1):
@@ -375,7 +375,7 @@ COPPER = hexc('b8693c')
 GCAPE = knots([(1.5, 'spine_02'), (1.32, 'cape_01'), (.92, 'cape_02'), (.5, 'cape_03')])
 def gromnitsa():
     """storm mage of the outpost; reference: Art/Concepts/Gromnitsa.png"""
-    m = Model('SM_Gromnitsa'); M = dict(mat='Metal')
+    m = Model('SM_Gromnitsa'); m.seg = 2; M = dict(mat='Metal')
     pants, vest, hair, skin = hexc('3a3a42'), hexc('4e3222'), hexc('1c1a22'), hexc('d8a07c')
     m.j.update(pelvis=(0, 0, .95), spine_01=(0, 0, 1.08), spine_02=(0, 0, 1.24), head=(0, 0, 1.6), cape_01=(0, .19, 1.5), cape_02=(0, .27, 1.1), cape_03=(0, .33, .7))
     for s in (-1, 1):

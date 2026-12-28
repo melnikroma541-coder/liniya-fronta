@@ -1,5 +1,5 @@
 from rig import *
-import chars
+import chars, heroes
 
 def dl(a, b): return {**a, **b}
 def breathe(amp=1, hands=(), extra=None):
@@ -163,6 +163,69 @@ def gromnitsa(o):
     r.action('Death', 48, [(0, B), (5, add({'spine_01': (-10, 0, 8), 'spine_02': (-12, 0, 10), 'head': (-14, 0, 0), 'pelvis.p': (0, .08, -.06), 'hand_l.p': (.05, -.1, .2)})), (15, kn), (21, dl(kn, {'spine_02': (24, 0, 6), 'head': (30, 0, 0)})), (32, lie), (35, dl(lie, {'spin': (-82, 0, 0), 'spin.p': (0, .3, -.67)})), (39, lie), (48, lie)])
     return r
 
+# ---------------- the other seven ----------------
+def hero(o, seq, melee=False, two=False):
+    """shared moves; seq names the pose of Q W E R: throw, slam, burst, sky, lunge, leap, flourish, dance"""
+    r = Rig(o, weapon='hand_r', ik=('hand_l', 'hand_r')); long = o.name[3:] in ('Top', 'Travnitsa', 'Lekar')
+    B = {'pelvis.p': (0, 0, -.03), 'foot_l.p': (.03, -.08, 0), 'foot_r.p': (-.03, .07, 0), 'foot_l': (0, 0, 8), 'foot_r': (0, 0, -14), 'spine_01': (2, 0, 0), 'hand_l.p': (0, -.03, .04), 'hand_r.p': (-.05, .02, .02)}
+    if melee: B.update({'pelvis.p': (0, 0, -.06), 'foot_l.p': (.05, -.13, 0), 'foot_r.p': (-.05, .11, 0), 'spine_01': (6, 0, 0), 'hand_r.p': (0, -.02, .05), 'hand_l.p': (0, -.04, .06)})
+    if o.name[3:] == 'Top': B.update({'spine_01': (8, 0, 0), 'spine_02': (9, 0, 0), 'head': (-10, 0, 0)})
+    def add(d): return dl(B, d)
+    r.action('Idle', 60, [(0, B), (60, B)], True, fn=breathe(1.2 if melee else 1, ('hand_l',)+(('hand_r',) if melee else ()), lambda t: {'hand_l': (4*sin(2*pi*t-.5), 0, 0), 'hand_r': (1.2*sin(2*pi*t), 0, 0)}))
+    RB = {'hand_r.p': (-.05, .08, .12), 'hand_r': (24 if not melee else -20, -8, 0), 'hand_l.p': (-.03, .02, .12), 'hand_l': (-24, 0, 0)}
+    S_, ln = (.42, 21) if melee else (.3, 13) if long else (.38, 17)
+    r.action('Run', 18, [(0, RB), (18, RB)], True, speed=round(2*S_*r.k/(.4*.6)/100, 2), fn=run_cycle(S_, .24 if melee else .18, drop=.08, bob=.033, lean=ln, yaw=10, w=.04, cape=12, arms=lambda t: {'hand_l.p': (0, .2*cos(2*pi*t), -.05*cos(2*pi*t)), 'hand_r.p': (0, -(.18 if melee else .07)*cos(2*pi*t), .02*cos(2*pi*t)), 'hand_r': (4*sin(4*pi*t), 0, 0)}))
+    directional(r, dl(RB, {'hand_r': (8, -8, 0)}), lambda t: {'hand_l.p': (0, .07*cos(2*pi*t), .02), 'hand_r.p': (0, -.04*cos(2*pi*t), 0)}, .28, .21, .02)
+    st = {'foot_l.p': (.04, -.28, 0), 'foot_r.p': (-.05, .18, .02), 'foot_r': (18, 0, -22)}
+    fold = add({'pelvis.p': (0, 0, -.24), 'spine_01': (18, 0, 0), 'spine_02': (20, 0, 0), 'head': (12, 0, 0), 'hand_l.p': (-.2, -.1, .2), 'hand_l': (-50, 0, 0), 'hand_r.p': (.14, -.1, .14)})
+    if melee:
+        wind = add({'pelvis.p': (0, .07, -.08), 'pelvis': (0, 0, -16), 'spine_01': (-2, 0, -14), 'spine_02': (-6, 0, -22), 'head': (4, 0, 46), 'hand_r.p': (-.02, .2, .5), 'hand_r': (-70, 0, 0), 'hand_l.p': (-.12, -.2, .18), 'hand_l': (-30, 0, 0)})
+        cut = add(dl(st, {'pelvis.p': (0, -.16, -.13), 'pelvis': (6, 0, 16), 'spine_01': (12, 0, 16), 'spine_02': (14, 0, 24), 'head': (-20, 0, -48), 'hand_r.p': (.3, -.26, .16), 'hand_r': (52, 0, 34), 'hand_l.p': (.06, .2, .12), 'hand_l': (20 if not two else -60, 0, 0)}))
+        K = [(0, B), (6, wind), (10, cut), (14, dl(cut, {'hand_r.p': (.34, -.2, .04)})), (26, B)]
+        if two:
+            cut2 = add(dl(st, {'pelvis.p': (0, -.18, -.13), 'pelvis': (6, 0, -12), 'spine_01': (12, 0, -14), 'spine_02': (12, 0, -20), 'head': (-20, 0, 40), 'hand_l.p': (-.3, -.26, .2), 'hand_l': (50, 0, -34), 'hand_r.p': (-.02, .14, .2), 'hand_r': (-30, 0, 0)})); K = [(0, B), (6, wind), (10, cut), (15, cut2), (18, cut2), (28, B)]
+        r.action('Attack', K[-1][0], K, hit=10)
+    else:
+        back = add({'pelvis.p': (0, .06, -.05), 'pelvis': (0, 0, -10), 'spine_01': (-4, 0, -10), 'spine_02': (-6, 0, -16), 'head': (6, 0, 34), 'hand_r.p': (0, .14, .26), 'hand_r': (-26, 0, 0), 'hand_l.p': (-.14, -.18, .28), 'hand_l': (-50, 0, 0)})
+        jab = add(dl(st, {'pelvis.p': (0, -.12, -.09), 'pelvis': (4, 0, 10), 'spine_01': (10, 0, 12), 'spine_02': (10, 0, 18), 'head': (-16, 0, -38), 'hand_r.p': (.1, -.22, .28), 'hand_r': (36, 0, 0), 'hand_l.p': (.06, .15, .1)}))
+        r.action('Attack', 30, [(0, B), (8, back), (13, jab), (17, dl(jab, {'hand_r': (30, 0, 0)})), (30, B)], hit=13)
+    pull = add({'pelvis.p': (0, .06, -.08), 'spine_01': (-4, 0, 14), 'spine_02': (-6, 0, 22), 'head': (4, 0, -34), 'hand_l.p': (-.02, .2, .4), 'hand_l': (-80, 0, 0), 'hand_r.p': (.02, -.08, .08)})
+    throw = add(dl(st, {'pelvis.p': (0, -.13, -.09), 'spine_01': (9, 0, -14), 'spine_02': (9, 0, -22), 'head': (-14, 0, 36), 'hand_l.p': (-.24, -.34, .42), 'hand_l': (-62, 0, 0), 'hand_r.p': (-.04, .12, .1)}))
+    high = add({'pelvis.p': (0, .02, .02), 'spine_01': (-8, 0, 0), 'spine_02': (-10, 0, 0), 'head': (-4, 0, 0), 'hand_r.p': (.12, -.08, .6), 'hand_r': (-6, 0, 0), 'hand_l.p': (-.1, -.14, .56), 'hand_l': (-115, 0, 0), 'foot_l.p': (.05, -.12, .05)})
+    slam = add(dl(st, {'pelvis.p': (0, -.08, -.22), 'pelvis': (6, 0, 0), 'spine_01': (16, 0, 0), 'spine_02': (14, 0, 0), 'head': (-24, 0, 0), 'hand_r.p': (.12, -.14, .1), 'hand_r': (-26 if not melee else 30, 0, 0), 'hand_l.p': (-.02, -.12, -.02), 'hand_l': (-10, 20, 0)}))
+    burst = add({'pelvis.p': (0, -.04, .01), 'spine_01': (-8, 0, 0), 'spine_02': (-10, 0, 0), 'head': (4, 0, 0), 'hand_l.p': (.12, .02, .34), 'hand_l': (-20, 60, 0), 'hand_r.p': (-.12, .02, .3), 'hand_r': (0, -30, 0), 'foot_l.p': (.08, -.16, 0), 'foot_r.p': (-.08, .14, 0)})
+    sky = add({'pelvis.p': (0, .02, -.04), 'spine_01': (-10, 0, 0), 'spine_02': (-12, 0, 0), 'head': (-12, 0, 0), 'hand_r.p': (.08, -.06, .7), 'hand_r': (0 if not melee else -50, -8, 0), 'hand_l.p': (.02, -.02, .72), 'hand_l': (-150, 0, 0), 'foot_l.p': (.1, -.12, 0), 'foot_r.p': (-.1, .1, 0)})
+    lunge = add({'pelvis': (14, 0, 0), 'pelvis.p': (0, -.22, -.2), 'spine_01': (14, 0, 0), 'spine_02': (12, 0, 0), 'head': (-30, 0, 0), 'hand_r.p': (.2, -.34, .32), 'hand_r': (56, 0, 20), 'hand_l.p': (-.16, -.34, .3), 'hand_l': (56, 0, -20), 'foot_l.p': (.04, -.46, 0), 'foot_r.p': (-.04, .34, .06), 'foot_r': (42, 0, -10)})
+    air = add({'pelvis.p': (0, -.1, .5), 'spine_01': (14, 0, 0), 'spine_02': (10, 0, 0), 'head': (-16, 0, 0), 'hand_r.p': (-.14, .06, .5), 'hand_r': (-40, -40, 0), 'hand_l.p': (.14, .06, .5), 'hand_l': (-20, 80, 0), 'foot_l.p': (.03, .1, .62), 'foot_r.p': (-.03, .2, .52), 'foot_l': (40, 0, 0), 'foot_r': (52, 0, 0), 'cape': (28,)})
+    buzz = lambda n: lambda t: {'hand_r': (0, 0, 4*sin(2*pi*t*n)*(.36 < t < .7)), 'head': (0, 0, 3*sin(2*pi*t*n)*(.36 < t < .7))}
+    P = {'throw': (26, 10, [(6, pull), (10, throw), (15, throw)], None), 'slam': (36, 16, [(9, high), (11, high), (16, slam), (23, slam)], None), 'burst': (20, 5, [(4, fold), (6, fold), (9, burst), (13, burst)], None), 'sky': (42, 16, [(8, fold), (16, sky), (29, sky)], buzz(7)),
+         'lunge': (22, 4, [(3, fold), (7, lunge), (12, lunge)], None), 'leap': (34, 17, [(5, fold), (11, air), (17, slam), (23, slam)], None), 'flourish': (22, 7, [(5, dl(fold, {'pelvis.p': (0, 0, -.1)})), (9, burst), (13, dl(burst, {'hand_r': (0, 300, 0), 'hand_l': (0, -300, 0)})), (16, dl(burst, {'hand_r': (0, 360, 0), 'hand_l': (0, -360, 0)})), (22, dl(B, {'hand_r': (0, 360, 0), 'hand_l': (0, -360, 0)}))], None),
+         'dance': (36, 10, [(6, dl(fold, {'spin': (0, 0, -30)})), (22, dl(burst, {'spin': (0, 0, 720), 'pelvis.p': (0, 0, -.06)})), (27, dl(cut, {'spin': (0, 0, 720)}) if melee else sky), (36, dl(B, {'spin': (0, 0, 720)}))], None)}
+    for nm, k in zip(('Ability1', 'Ability2', 'Ability3', 'Ultimate'), seq):
+        n, h, K, fn = P[k]; r.action(nm, n, [(0, B)]+K+([(n, B)] if K[-1][0] < n else []), hit=h, fn=fn)
+    SB = add({'pelvis.p': (0, .02, -.09), 'spine_01': (13, 0, 0), 'spine_02': (14, 0, 0), 'head': (18, 0, 0), 'hand_r.p': (-.08, .05, .04), 'hand_l.p': (-.03, -.02, -.02), 'foot_l.p': (.07, -.06, 0), 'foot_r.p': (-.07, .06, 0)})
+    r.action('Stun', 40, [(0, SB), (40, SB)], True, fn=lambda t: {'pelvis.p': (.03*sin(2*pi*t), .02*cos(2*pi*t), 0), 'spine_01': (2*cos(2*pi*t), 4*sin(2*pi*t), 0), 'head': (9*cos(2*pi*t-.6), 13*sin(2*pi*t-.6), 0), 'hand_l.p': (.02*sin(2*pi*t-1), .03*cos(2*pi*t), 0)})
+    kn = {'pelvis': (-4, 0, 0), 'pelvis.p': (0, -.02, -.38), 'spine_01': (14, 0, 0), 'spine_02': (18, 0, 6), 'head': (24, 0, 0), 'hand_l.p': (-.06, -.06, .06), 'hand_r.p': (0, -.04, .24), 'foot_l.p': (.04, .22, .06), 'foot_r.p': (-.04, .3, .06), 'foot_l': (62, 0, 0), 'foot_r': (62, 0, 0)}
+    lie = {'spin': (-87, 0, 0), 'spin.p': (0, .3, -.68), 'head': (12, 0, 18), 'hand_l.p': (.14, .1, .2), 'hand_r.p': (-.14, .12, .1), 'hand_r': (0, -24, 0), 'foot_l.p': (.1, -.06, .06), 'foot_r.p': (-.06, 0, 0), 'foot_l': (10, 0, 16), 'foot_r': (14, 0, -22)}
+    r.action('Death', 48, [(0, B), (5, add({'spine_01': (-10, 0, 8), 'spine_02': (-12, 0, 10), 'head': (-14, 0, 0), 'pelvis.p': (0, .08, -.06), 'hand_l.p': (.05, -.1, .2)})), (15, kn), (21, dl(kn, {'spine_02': (24, 0, 6), 'head': (30, 0, 0)})), (32, lie), (35, dl(lie, {'spin': (-82, 0, 0), 'spin.p': (0, .3, -.65)})), (39, lie), (48, lie)])
+    return r
+def valun(o):
+    r = Rig(o, weapon='hand_r'); B = {'pelvis.p': (0, 0, -.04), 'foot_l.p': (.04, -.06, 0), 'foot_r.p': (-.04, .06, 0), 'spine_01': (4, 0, 0), 'upperarm_l': (-6, 0, 0), 'upperarm_r': (-6, 0, 0)}; add = lambda d: dl(B, d)
+    r.action('Idle', 66, [(0, B), (66, B)], True, fn=lambda t: {'pelvis.p': (0, 0, .01*sin(2*pi*t)), 'spine_02': (2.2*sin(2*pi*t-.8), 0, 0), 'head': (0, 0, 6*sin(2*pi*t)), 'upperarm_l': (3*sin(2*pi*t-1), 0, 0), 'upperarm_r': (3*sin(2*pi*t-1.4), 0, 0)})
+    sw = lambda k: lambda t: {'upperarm_r': (-k*cos(2*pi*t), 0, 0), 'upperarm_l': (k*cos(2*pi*t), 0, 0), 'pelvis': (0, 4*sin(2*pi*t), 0)}
+    r.action('Run', 22, [(0, B), (22, B)], True, speed=round(2*.3*r.k/(.45*22/FPS)/100, 2), fn=run_cycle(.3, .14, stance=.45, drop=.04, bob=.035, lean=14, yaw=11, w=0, pitch=(-8, 18), arms=sw(28)))
+    directional(r, B, sw(10), .2, .17, 0); st = {'foot_l.p': (.06, -.22, 0), 'foot_r.p': (-.06, .14, 0)}
+    up = add({'pelvis.p': (0, .04, 0), 'spine_01': (-10, 0, 0), 'spine_02': (-14, 0, 0), 'head': (10, 0, 0), 'upperarm_l': (-150, 20, 0), 'upperarm_r': (-150, -20, 0), 'lowerarm_l': (-22, 0, 0), 'lowerarm_r': (-22, 0, 0)}); down = add(dl(st, {'pelvis': (10, 0, 0), 'pelvis.p': (0, -.08, -.14), 'spine_01': (24, 0, 0), 'spine_02': (26, 0, 0), 'head': (-32, 0, 0), 'upperarm_l': (-44, 12, 0), 'upperarm_r': (-44, -12, 0)}))
+    side = add({'pelvis': (0, 0, -18), 'spine_01': (-2, 0, -14), 'spine_02': (-4, 0, -26), 'head': (4, 0, 46), 'upperarm_r': (40, -34, 0), 'lowerarm_r': (-40, 0, 0), 'upperarm_l': (-24, 0, 0), 'pelvis.p': (0, .05, -.04)}); punch = add(dl(st, {'pelvis': (6, 0, 18), 'pelvis.p': (0, -.12, -.08), 'spine_01': (10, 0, 16), 'spine_02': (12, 0, 28), 'head': (-14, 0, -48), 'upperarm_r': (-88, 6, 0), 'lowerarm_r': (-6, 0, 0), 'upperarm_l': (30, 0, 0)}))
+    r.action('Attack', 34, [(0, B), (10, side), (15, punch), (20, punch), (34, B)], hit=15); r.action('Ability1', 34, [(0, B), (9, up), (11, up), (15, down), (20, down), (34, B)], hit=14)
+    curl = add({'pelvis.p': (0, 0, -.16), 'spine_01': (20, 0, 0), 'spine_02': (22, 0, 0), 'head': (10, 0, 0), 'upperarm_l': (-60, -20, 0), 'upperarm_r': (-60, 20, 0), 'lowerarm_l': (-50, 0, 0), 'lowerarm_r': (-50, 0, 0)}); wide = add({'spine_01': (-8, 0, 0), 'spine_02': (-10, 0, 0), 'head': (-6, 0, 0), 'upperarm_l': (-20, -60, 0), 'upperarm_r': (-20, 60, 0), 'lowerarm_l': (-30, 0, 0), 'lowerarm_r': (-30, 0, 0), 'foot_l.p': (.1, -.08, 0), 'foot_r.p': (-.1, .08, 0)})
+    r.action('Ability2', 28, [(0, B), (6, curl), (9, curl), (13, wide), (18, wide), (28, B)], hit=8); r.action('Ability3', 34, [(0, B), (7, punch), (11, dl(punch, {'lowerarm_r': (-50, 0, 0)})), (17, up), (21, down), (25, down), (34, B)], hit=9)
+    r.action('Ultimate', 60, [(0, B), (9, up), (12, up), (16, down), (23, up), (28, down), (35, up), (38, up), (43, dl(down, {'pelvis.p': (0, -.08, -.24)})), (50, down), (60, B)], hit='16 / 28 / 43')
+    SB = add({'pelvis.p': (0, 0, -.1), 'spine_01': (14, 0, 0), 'spine_02': (12, 0, 0), 'head': (16, 0, 0)}); r.action('Stun', 40, [(0, SB), (40, SB)], True, fn=lambda t: {'spine_01': (2*cos(2*pi*t), 4*sin(2*pi*t), 0), 'head': (8*cos(2*pi*t-.6), 12*sin(2*pi*t-.6), 0)})
+    lie = {'spin': (-86, 0, 8), 'spin.p': (0, .2, -.42), 'upperarm_l': (0, -46, 0), 'upperarm_r': (0, 46, 0), 'head': (8, 0, 20)}
+    r.action('Death', 48, [(0, B), (10, add({'spine_01': (20, 0, 0), 'spine_02': (22, 0, 8), 'head': (20, 0, 0), 'pelvis.p': (0, -.05, -.2)})), (28, dl(lie, {'spin': (-88, 0, 8)})), (32, dl(lie, {'spin': (-80, 0, 8)})), (37, lie), (48, lie)]); return r
+SEQ = dict(Lovchiy=(('throw', 'slam', 'burst', 'sky'), True), Lekar=(('throw', 'throw', 'burst', 'sky'),), Rubaka=(('lunge', 'flourish', 'flourish', 'dance'), True, True), Top=(('slam', 'throw', 'burst', 'sky'),), Nochnitsa=(('leap', 'burst', 'throw', 'sky'), True), Travnitsa=(('slam', 'throw', 'slam', 'sky'),))
+
 def monster_golem(o):
     r = Rig(o, weapon='hand_r'); B = {'pelvis.p': (0, 0, -.05), 'foot_l.p': (.05, -.05, 0), 'foot_r.p': (-.05, .05, 0), 'spine_01': (6, 0, 0), 'upperarm_l': (-8, 0, 0), 'upperarm_r': (-8, 0, 0)}; add = lambda d: dl(B, d)
     r.action('Idle', 72, [(0, B), (72, B)], True, fn=lambda t: {'pelvis.p': (0, 0, .012*sin(2*pi*t)), 'spine_02': (2.5*sin(2*pi*t-.8), 0, 0), 'head': (0, 0, 7*sin(2*pi*t)), 'upperarm_l': (3*sin(2*pi*t-1), 0, 0), 'upperarm_r': (3*sin(2*pi*t-1.4), 0, 0)})
@@ -178,4 +241,4 @@ def monster_sprout(o):
     r.action('Attack', 24, [(0, B), (7, {'spine_01': (-10, 0, 14), 'spine_02': (-10, 0, 20), 'head': (6, 0, -24), 'upperarm_r': (-120, 20, 0), 'upperarm_l': (20, 0, 0), 'pelvis.p': (0, .05, 0)}), (11, {'spine_01': (16, 0, -16), 'spine_02': (16, 0, -24), 'head': (-12, 0, 30), 'upperarm_r': (-46, -10, 0), 'upperarm_l': (30, 0, 0), 'pelvis.p': (0, -.1, -.02), 'foot_l.p': (0, -.1, 0)}), (24, B)], hit=11)
     lie = {'spin': (-88, 0, 12), 'spin.p': (0, .1, -.10), 'upperarm_l': (0, -40, 0), 'upperarm_r': (0, 40, 0)}; r.action('Death', 28, [(0, B), (5, {'spine_02': (22, 0, 0), 'head': (16, 0, 0)}), (14, lie), (17, dl(lie, {'spin': (-78, 0, 12)})), (21, lie), (28, lie)]); return r
 
-BUILD = {'Golem': (chars.golem, monster_golem), 'Boss': (lambda: chars.golem(True), monster_golem), 'Sprout': (chars.sprout, monster_sprout), **{'Creep_'+k: (lambda k=k: chars.creep(k), lambda o, k=k: creep(k, o)) for k in chars.KINDS}, 'Captain': (chars.captain, captain), 'Hunter': (chars.hunter, hunter), 'Gromnitsa': (chars.gromnitsa, gromnitsa)}
+BUILD = {'Golem': (chars.golem, monster_golem), 'Boss': (lambda: chars.golem(True), monster_golem), 'Sprout': (chars.sprout, monster_sprout), **{'Creep_'+k: (lambda k=k: chars.creep(k), lambda o, k=k: creep(k, o)) for k in chars.KINDS}, 'Captain': (chars.captain, captain), 'Hunter': (chars.hunter, hunter), 'Gromnitsa': (chars.gromnitsa, gromnitsa), 'Valun': (heroes.valun, valun), **{k: (heroes.NEW[k], lambda o, a=a: hero(o, *a)) for k, a in SEQ.items()}}

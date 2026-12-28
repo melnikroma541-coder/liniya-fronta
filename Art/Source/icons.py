@@ -11,6 +11,7 @@ def shoot(name, target, scale, d=(-.55, -1, .32)):
 H = {'Captain': [('Ability1_ShieldBash', 10, (15, -25, 95), 150), ('Ability2_HammerSlam', 14, (-5, 0, 155), 210), ('Ability3_WarCry', 20, (-10, 0, 150), 160), ('Ultimate_Whirlwind', 12, (0, 0, 115), 200)],
      'Hunter': [('Ability1_PowerShot', 27, (0, -20, 115), 160), ('Ability2_ArrowRain', 21, (0, 0, 135), 170), ('Ability3_DodgeRoll', 5, (0, -10, 100), 165), ('Ultimate_TripleShot', 15, (0, -20, 130), 135)],
      'Gromnitsa': [('Ability1_Spark', 11, (15, -45, 130), 120), ('Ability2_Pillar', 11, (-15, -10, 175), 170), ('Ability3_Blink', 10, (0, 0, 120), 190), ('Ultimate_Storm', 20, (0, 0, 185), 185)]}
+FACE = {'Captain': 172, 'Gromnitsa': 176, 'Lovchiy': 180, 'Lekar': 172, 'Rubaka': 182, 'Top': 176, 'Valun': 170, 'Nochnitsa': 181, 'Travnitsa': 153}; H.update({k: [] for k in FACE if k not in H})   # portraits; skill pictures are painted, see cut_icons.py
 if os.environ.get('ONLY') in H: H = {os.environ['ONLY']: H[os.environ['ONLY']]}
 def works():
     import build
@@ -21,7 +22,7 @@ if os.environ.get('ONLY') == 'works': works(); H = {}
 for n, L in H.items():
     reset(); random.seed(7); mk, an = BUILD[n]; r = an(mk()); act = {a.name[len(n)+3:]: a for a in r.acts}
     for i, (a, f, t, s) in enumerate(L): play(r, act[a]); bpy.context.scene.frame_set(f); shoot(f'{n}_{i}', t, s)
-    play(r, act['Idle']); bpy.context.scene.frame_set(0); shoot(n, (0, -10, {'Captain': 172, 'Gromnitsa': 176}.get(n, 163)), 92, (-.35, -1, .08))
+    play(r, act['Idle']); bpy.context.scene.frame_set(0); shoot(n, (0, -10 if n != 'Valun' else -35, FACE.get(n, 163)), 92 if n != 'Valun' else 150, (-.35, -1, .08))
     if n == 'Hunter': shoot('Item_2', (0, -5, 22), 72, (-.8, -1, .45))
 for i, k in enumerate(('Shield', 'Archer', 'Banner', 'Sword') if len(H) > 1 else ()):
     reset(); random.seed(7); r = creep(k, chars.creep(k)); play(r, r.acts[0]); bpy.context.scene.frame_set(0); shoot(f'Wave_{i}', (4, -10, 62 if k != 'Banner' else 82), 118 if k != 'Banner' else 158, (-.2, -1, .15))

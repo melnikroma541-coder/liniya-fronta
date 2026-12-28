@@ -182,6 +182,8 @@ def skeletal(d):
     n = os.path.basename(d.rstrip('/\\')); m = [a for a in imp(f'{d}SK_{n}.fbx', '/Game/Models/'+n, ui('sk')) if isinstance(a, E.SkeletalMesh)][0]
     m.set_editor_property('materials', dress(m.materials)); EAL.save_loaded_asset(m); k = 0
     for f in sorted(glob.glob(d+'A_*.fbx')): k += len([a for a in imp(f, '/Game/Models/'+n, ui('anim', m.skeleton)) if isinstance(a, E.AnimSequence)])
+    # lighter copies for the usual camera distance
+    s = E.get_editor_subsystem(E.SkeletalMeshEditorSubsystem); log('lods', n, s.regenerate_lod(m, 4, True, False), s.get_lod_count(m)); EAL.save_loaded_asset(m)
     EAL.save_loaded_asset(m.skeleton); log('skeletal', n, 'anims', k)
     if os.path.exists(f'{ROOT}Art/Textures/T_{n}_N.png'): relief(n)
 
@@ -196,8 +198,11 @@ def skins():
     unit()
     for f in sorted(glob.glob(ROOT+'Art/Textures/*_N.png')): n = os.path.basename(f)[2:-6]; imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures'); relief(n); log('skin', n)
 def hero():
-    """one new character with its textures and icons, nothing else touched: ONLY=hero HERO=Gromnitsa"""
-    n = os.environ['HERO']; d = f'{SRC}/Characters/{n}/'; imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures')
+    """characters with their textures and icons, nothing else touched: ONLY=hero HERO=Gromnitsa,Top"""
+    for n in os.environ['HERO'].split(','): one_hero(n)
+def painted(): icons('I_G_*.png', 'I_Rune_*.png')
+def one_hero(n):
+    d = f'{SRC}/Characters/{n}/'; imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures')
     for a in imp(f'{ROOT}Art/Textures/T_{n}_MK.png', '/Game/Textures'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
     skeletal(d); icons(f'I_{n}*.png', f'I_M_{n}*.png')
 

@@ -39,8 +39,9 @@ class Model:
         s.name, s.height, s.groups, s.names = name, height, bmesh.new(), []
         s.col = s.groups.loops.layers.float_color.new('Col'); s.groups.loops.layers.float_color.new('Mask')
         s.gid = s.groups.faces.layers.int.new('grp')
+        s.seg = 1   # bevel segments: 2 gives rounder edges
         s.b, s.bones, s.j = None, [], {}  # current bone (name or f(co)->weights), bone names, joints
-    def add(s, bm, color, mat='Paint', bevel=.012, edge=.22, xf=None, grad=(.78, 1.1), smooth=False, jit=.05, grp='Body', ang=22, b=None):
+    def add(s, bm, color, mat='Paint', bevel=.012, edge=.22, xf=None, grad=(.78, 1.1), smooth=False, jit=.05, grp='Body', ang=22, b=None, kind=None):
         """color: Vector or f(face)->Vector. edge: how much bevels are lightened."""
         if grp not in s.names: s.names.append(grp)
         if xf is not None: bm.transform(xf)
@@ -50,7 +51,7 @@ class Model:
         if bevel:
             es = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > radians(ang)]
             if es:
-                for f in bmesh.ops.bevel(bm, geom=es, offset=bevel, offset_type='OFFSET', segments=1, profile=.5, affect='EDGES', clamp_overlap=True)['faces']:
+                for f in bmesh.ops.bevel(bm, geom=es, offset=bevel, offset_type='OFFSET', segments=s.seg, profile=.5, affect='EDGES', clamp_overlap=True)['faces']:
                     f[mark] = 1
         bm.normal_update()
         msk = bm.loops.layers.float_color.new('Mask'); col, gid = bm.loops.layers.float_color.new('Col'), bm.faces.layers.int.new('grp')
@@ -58,7 +59,7 @@ class Model:
         warm = V((1, .86, .66))
         for f in bm.faces:
             c = color(f) if callable(color) else color
-            kd = kind_of(c, mat); c = c*(1+random.uniform(-jit, jit)*(1 if kd == 'stone' else .25))
+            kd = kind or kind_of(c, mat); c = c*(1+random.uniform(-jit, jit)*(1 if kd == 'stone' else .25))
             if mat != 'Glow': g_ = c.x*.3+c.y*.6+c.z*.1; c = mix(V((g_, g_, g_)), c, .84)*.93
             if f[mark]: c = mix(c*1.04, warm, edge*(.08 if kd == 'metal' else .02))   # real wear comes from the material, broken up by noise
             f.material_index, f.smooth, f[gid] = MATS.index(mat), smooth, s.names.index(grp)
@@ -143,7 +144,7 @@ def material(kind):
         c = blend(mul(hide, mul(rng(cr2, .0, .07, .5, 0), rng(mid, .4, .65))), c, hsv(c, 1, .5)); c = blend(mul(hide, rng(mid, .45, .75, 0, .55)), c, hsv(c, .8, 1.7)); c = blend(mul(hide, mul(worn, .8)), c, hsv(c, .6, 2.3))
         c = blend(mul(metal, .4), c, hsv(c, .95, .6)); c = blend(mul(metal, rng(big, .45, .7, 0, .5)), c, hsv(c, .8, .5)); c = blend(mul(metal, mul(rng(mid, .56, .68), mul(add(cav, .25), .8))), c, (.075, .034, .014, 1)); c = blend(mul(metal, mul(scratch, .55)), c, hsv(c, .6, 2.2)); c = blend(mul(metal, worn), c, hsv(c, .55, 2.9))
         c = blend(mul(mul(plain, lit), rng(big, .42, .68, 0, .3)), c, (.42, .12, .07, 1), 'SOFT_LIGHT'); c = blend(mul(plain, rng(mid, .4, .7, 0, .22)), c, hsv(c, 1.1, .7))
-        c = blend(mul(stone, mul(rng(cr, .0, .045, .5, 0), rng(big, .45, .6))), c, hsv(c, 1, .45)); c = blend(mul(stone, rng(mid, .4, .72, 0, .45)), c, hsv(c, .9, .55)); c = blend(mul(stone, mul(worn, .6)), c, hsv(c, .8, 1.6))
+        c = blend(mul(stone, mul(rng(cr, .0, .04, .34, 0), rng(big, .48, .62))), c, hsv(c, 1, .5)); c = blend(mul(stone, rng(mid, .4, .72, 0, .45)), c, hsv(c, .9, .55)); c = blend(mul(stone, mul(worn, .6)), c, hsv(c, .8, 1.6))
         c = blend(mul(soot, sub(.62, mul(plain, .3))), c, hsv(c, .9, .22))
         z = n.new('ShaderNodeSeparateXYZ'); l.new(pos, z.inputs[0]); mud = mul(rng(add(z.outputs[2], mul(mid, .34)), .4, .12), .5); c = blend(mud, c, (.052, .036, .022, 1))
         sc = n.new('ShaderNodeVectorMath'); sc.operation = 'SCALE'; l.new(c, sc.inputs[0]); l.new(rng(fine, .25, .75, .84, 1.16), sc.inputs['Scale']); out = sc.outputs[0]
