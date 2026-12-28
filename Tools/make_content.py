@@ -60,24 +60,29 @@ def new(name, **props):
     for k, v in props.items(): m.set_editor_property(k, v)
     return m
 
-def materials():
-    m = new('M_Unit', used_with_skeletal_mesh=True)
+def unit():
+    """the material of every hero, creep and building; rebuilt in place so its instances keep their parent"""
+    path = '/Game/Materials/M_Unit'
+    if EAL.does_asset_exist(path): m = E.load_asset(path); MEL.delete_all_material_expressions(m)
+    else: m = new('M_Unit', used_with_skeletal_mesh=True)
     t = tex(m, '/Game/Textures/T_Captain_BC', 'Tex'); mk = tex(m, '/Game/Textures/T_Captain_MK', 'Mask', E.MaterialSamplerType.SAMPLERTYPE_MASKS)
     leaf = scalar(m, 'TeamLeaf', 0); amt, fl, glow, tile = scalar(m, 'TeamAmt', 0), scalar(m, 'Flash', 0), scalar(m, 'Glow', 0), scalar(m, 'Tile', 20)
     uv = custom(m, 'return uv*s;', E.CustomMaterialOutputType.CMOT_FLOAT2, uv=(node(m, E.MaterialExpressionTextureCoordinate), ''), s=(tile, ''))
     dn = [tex(m, T+x, sampler=NRM, uv=(uv, '')) for x in ('Cloth_N', 'Leather_N', 'Metal_N', 'Stone_N')]; va = tex(m, T+'Vary', sampler=E.MaterialSamplerType.SAMPLERTYPE_MASKS, uv=(uv, ''))
     W = 'float st=min(k.r,k.g), cl=k.r-st, le=k.g-st, me=k.b; '
-    nrm = custom(m, W+'float2 n=c.xy*cl*.7+l.xy*le*.9+s.xy*me*.55+r.xy*st*1.1; return normalize(float3(n,1));', F3, k=(mk, 'RGB'), c=(dn[0], 'RGB'), l=(dn[1], 'RGB'), s=(dn[2], 'RGB'), r=(dn[3], 'RGB'))
+    rel = tex(m, '/Engine/EngineMaterials/DefaultNormal', 'Relief', NRM)   # baked folds, dents and scratches of this model
+    nrm = custom(m, W+'float2 n=c.xy*cl*.8+l.xy*le*1.0+s.xy*me*.6+r.xy*st*1.1; return normalize(float3(n+b.xy*1.3,max(b.z,.2)));', F3, b=(rel, 'RGB'), k=(mk, 'RGB'), c=(dn[0], 'RGB'), l=(dn[1], 'RGB'), s=(dn[2], 'RGB'), r=(dn[3], 'RGB'))
     # teal and cyan become the enemy red; everything else keeps its colour
     col = custom(m, 'float k=saturate((min(c.g,c.b)-c.r*1.35)*14)*a; float l=dot(c,float3(.3,.5,.4)); return lerp(c, lerp(float3(.55,.035,.025)*l*4.2, float3(1,.35,.06)*l*1.5, g), k);', F3, c=(t, 'RGB'), a=(amt, ''), g=(glow, ''))
     # a red-side Hunter wears autumn leaves
     col = custom(m, 'float k=saturate((c.g-max(c.r*1.12,c.b*1.5))*26)*a; return lerp(c, float3(.62,.075,.02)*dot(c,float3(.3,.6,.1))*2.6, k);', F3, c=(col, ''), a=(leaf, ''))
     base = custom(m, W+'c*=lerp(1,.62+.62*v.r,.75*(1-g)); c*=lerp(1,.8+.4*v.g,st+le*.6); c=lerp(c,c*1.75*(.8+.35*v.b),me); return lerp(c,float3(1,.95,.85),saturate(f))*(1-g*.7);', F3, k=(mk, 'RGB'), c=(col, ''), v=(va, 'RGB'), f=(fl, ''), g=(glow, ''))
-    em = custom(m, 'return c*g*3.2+c*(1-g)*.05+float3(1,.9,.7)*f*.3;', F3, c=(col, ''), f=(fl, ''), g=(glow, ''))
-    ro = custom(m, W+'float pl=1-max(max(k.r,k.g),me); return clamp(cl*.93+le*(.5+.25*v.g)+st*(.78+.18*v.g)+me*(.24+.34*v.r+.12*v.g)+pl*.62,.12,1);', F1, k=(mk, 'RGB'), v=(va, 'RGB'))
+    em = custom(m, 'return c*g*3.2+c*(1-g)*.02+float3(1,.9,.7)*f*.3;', F3, c=(col, ''), f=(fl, ''), g=(glow, ''))
+    ro = custom(m, W+'float pl=1-max(max(k.r,k.g),me); return clamp(cl*.93+le*(.5+.25*v.g)+st*(.78+.18*v.g)+me*(.24+.34*v.r+.12*v.g)+pl*(.46+.3*v.g),.12,1);', F1, k=(mk, 'RGB'), v=(va, 'RGB'))
     mask = custom(m, 'float2 p=Parameters.SvPosition.xy; return step(frac(52.9829*frac(dot(p,float2(.06711056,.00583715)))), f)-.001;', F1, f=(scalar(m, 'Fade', 1.01), ''))
-    outs(m, base=base, em=em, normal=nrm, rough=ro, metal=custom(m, 'return b*.9;', F1, b=(mk, 'B')), mask=mask); finish(m)
-
+    outs(m, base=base, em=em, normal=nrm, rough=ro, metal=custom(m, 'return b*.9;', F1, b=(mk, 'B')), mask=mask); finish(m); log('M_Unit')
+def materials():
+    unit()
     m = new('M_Rock', tangent_space_normal=False)
     TRI = 'float3 b=pow(abs(n),4); b/=b.x+b.y+b.z; float3 p=w/330; float2 ux=p.yz, uy=p.xz, uz=p.xy; '
     inp = lambda: dict(w=(node(m, E.MaterialExpressionWorldPosition), ''), n=(node(m, E.MaterialExpressionVertexNormalWS), ''))
@@ -172,11 +177,29 @@ def models():
         m.set_editor_property('static_materials', sl); EAL.save_loaded_asset(m); log('nature', f.split('SM_')[-1])
     for n in ('SM_Tower', 'SM_Throne', 'SM_Barricade', 'SM_Logs', 'SM_Trail', 'SM_Spot', 'SM_Trophy'):
         m = [a for a in imp(f'{SRC}/{n}.fbx', '/Game/Models/Static', ui('sm')) if isinstance(a, E.StaticMesh)][0]; m.set_editor_property('static_materials', dress(m.static_materials)); EAL.save_loaded_asset(m); log('static', n)
-    for d in sorted(glob.glob(SRC+'/Characters/*/')):
-        n = os.path.basename(d.rstrip('/\\')); m = [a for a in imp(f'{d}SK_{n}.fbx', '/Game/Models/'+n, ui('sk')) if isinstance(a, E.SkeletalMesh)][0]
-        m.set_editor_property('materials', dress(m.materials)); EAL.save_loaded_asset(m); k = 0
-        for f in sorted(glob.glob(d+'A_*.fbx')): k += len([a for a in imp(f, '/Game/Models/'+n, ui('anim', m.skeleton)) if isinstance(a, E.AnimSequence)])
-        EAL.save_loaded_asset(m.skeleton); log('skeletal', n, 'anims', k)
+    for d in sorted(glob.glob(SRC+'/Characters/*/')): skeletal(d)
+def skeletal(d):
+    n = os.path.basename(d.rstrip('/\\')); m = [a for a in imp(f'{d}SK_{n}.fbx', '/Game/Models/'+n, ui('sk')) if isinstance(a, E.SkeletalMesh)][0]
+    m.set_editor_property('materials', dress(m.materials)); EAL.save_loaded_asset(m); k = 0
+    for f in sorted(glob.glob(d+'A_*.fbx')): k += len([a for a in imp(f, '/Game/Models/'+n, ui('anim', m.skeleton)) if isinstance(a, E.AnimSequence)])
+    EAL.save_loaded_asset(m.skeleton); log('skeletal', n, 'anims', k)
+    if os.path.exists(f'{ROOT}Art/Textures/T_{n}_N.png'): relief(n)
+
+def relief(n):
+    """baked normal map of one character, set on its three material instances"""
+    a = imp(f'{ROOT}Art/Textures/T_{n}_N.png', '/Game/Textures')[0]; a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_NORMALMAP); EAL.save_loaded_asset(a)
+    for k in ('Paint', 'Metal'):
+        p = f'/Game/Materials/Units/MI_{n}_{k}'
+        if EAL.does_asset_exist(p): mi = E.load_asset(p); assert MEL.set_material_instance_texture_parameter_value(mi, 'Relief', a), p; EAL.save_loaded_asset(mi)
+def skins():
+    """new colours and relief of all characters; meshes stay (after rebake.py)"""
+    unit()
+    for f in sorted(glob.glob(ROOT+'Art/Textures/*_N.png')): n = os.path.basename(f)[2:-6]; imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures'); relief(n); log('skin', n)
+def hero():
+    """one new character with its textures and icons, nothing else touched: ONLY=hero HERO=Gromnitsa"""
+    n = os.environ['HERO']; d = f'{SRC}/Characters/{n}/'; imp(f'{ROOT}Art/Textures/T_{n}_BC.png', '/Game/Textures')
+    for a in imp(f'{ROOT}Art/Textures/T_{n}_MK.png', '/Game/Textures'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
+    skeletal(d); icons(f'I_{n}*.png', f'I_M_{n}*.png')
 
 def anims():
     """new or changed animations only; meshes and materials stay"""
@@ -190,9 +213,9 @@ def audio():
         for a in imp(f, '/Game/Sounds'):
             k += 1; a.set_editor_property('looping', 'Ambient' in f); EAL.save_loaded_asset(a)
     log('sounds', k)
-def icons():
+def icons(*only):
     k = 0
-    for f in sorted(glob.glob(ROOT+'Art/Icons/I_*.png')+glob.glob(ROOT+'Art/UI/*.png')):
+    for f in sorted(sum((glob.glob(ROOT+'Art/Icons/'+p) for p in only), []) if only else glob.glob(ROOT+'Art/Icons/I_*.png')+glob.glob(ROOT+'Art/UI/*.png')):
         for a in imp(f, '/Game/Icons' if '/Icons/' in f.replace(chr(92), '/') else '/Game/UI'):
             k += 1; a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_EDITOR_ICON); a.set_editor_property('mip_gen_settings', E.TextureMipGenSettings.TMGS_NO_MIPMAPS); a.set_editor_property('lod_group', E.TextureGroup.TEXTUREGROUP_UI); a.set_editor_property('never_stream', True); EAL.save_loaded_asset(a)
     log('icons', k)

@@ -6,6 +6,11 @@
 #include "MobaPlayer.generated.h"
 class AMobaGame;
 
+/** everything a key can do, in the order of the settings page; 0-3 are the skills, Buy1-6 the shop */
+enum EAct { SkillQ, SkillW, SkillE, SkillR, Buy1, Buy2, Buy3, Buy4, Buy5, Buy6, Stop, Center, Follow, CamUp, CamDown, CamLeft, CamRight, Scores, Mute, ActNum };
+/** numbers of the settings page, see Opts in the .cpp for names and limits */
+enum EOpt { Vol, VolFx, VolUi, CamSpeed, Edge, Quality, Scale, FpsCap, ShowFps, OptNum };
+
 UCLASS()
 class AMobaCamera : public APawn
 {
@@ -41,10 +46,13 @@ public:
 	UFUNCTION(Client, Unreliable) void C_Fx(const TArray<FFxEvent>& L);
 	FVector Eye = FVector::ZeroVector;            // host: what this person looks at
 	enum EPage { Main, Lobby, Join, Settings, Help };
-	int32 Page = Main; bool bMenu = false, bScore = false, bJoining = false; int32 Volume = 8; FString Address; TArray<FString> MyAddresses; static FString Notice;
+	int32 Page = Main; bool bMenu = false, bScore = false, bJoining = false; FString Address; TArray<FString> MyAddresses; static FString Notice;
 	class AMobaSeat* Seat() const;
 	void Graphics();
-	bool bFast = false;
+	FKey Keys[ActNum]; int32 Opt[OptNum]; int32 Tab = 0, Wait = -1; FString KeyNote;   // Wait: the action whose new key we are listening for
+	void Rebind(int32 Act, const FKey& Key);
+	void Defaults(int32 OfTab);
+	FString Label(int32 Act) const;
 	void MoveCamera(float Dt, const FVector2D& Mouse, bool bMouse);
 	TWeakObjectPtr<AMobaUnit> Hover;
 	UPROPERTY() TObjectPtr<class AMobaFx> Halo;   // ring under the unit the cursor would hit
@@ -52,7 +60,9 @@ public:
 private:
 	AMobaUnit* Mine() const; float EyeT = 0, MoveT = 0;
 	void Typing();
-	void SaveSettings() const;
+	void SaveSettings() const; void LoadSettings(); void Listen(); void Pointer(bool bBusy);
+	bool Hit(EAct A) const { return WasInputKeyJustPressed(Keys[A]); }
+	bool Held(EAct A) const { return IsInputKeyDown(Keys[A]); }
 	FVector2D Drag; bool bWasAlive = false;
 	void InputTest(float Dt);
 	void NetTest(float Dt);
@@ -76,7 +86,7 @@ private:
 	void Fill(float X, float Y, float W, float H, float V, FLinearColor C, float Ghost = -1);              // glossy bar
 	void Box(float X, float Y, float W, float H, FLinearColor C);
 	void Button(int32 Id, float X, float Y, float W, float H, const FString& Key, const FString& Title, const FString& Sub, bool bOn, float Cover = 0);
-	void Menu(AMobaGame* G, class AMobaPlayer* PC); void Score(AMobaGame* G, float Y);
+	void Menu(AMobaGame* G, class AMobaPlayer* PC); void Options(AMobaGame* G, class AMobaPlayer* PC); void Score(AMobaGame* G, float Y);
 	void Bars(AMobaGame* G, AMobaUnit* Me); void Panel(AMobaGame* G, AMobaUnit* Me); void Map(AMobaGame* G);
 	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> Icons;
 	FBox2D MapBox;

@@ -91,7 +91,7 @@ public:
 	TPair<FVector, float> Ping = {FVector::ZeroVector, -9};
 	void Snap(const FString& Name, float Delay) { if (bAuto && SnapT <= 0 && Snapped.FindOrAdd(Name)++ < 2) { SnapT = Delay; SnapName = FString::Printf(TEXT("fx_%s_%d.png"), *Name, Snapped[Name]); } }   // -MobaShots: picture of every spell
 private:
-	class USoundBase* Sound(const TCHAR* Name);
+	class USoundBase* Sound(const TCHAR* Name); float Loud(int32 Option) const;
 	UPROPERTY() TMap<FName, TObjectPtr<class USoundBase>> Sounds;
 	UPROPERTY() TObjectPtr<class USoundAttenuation> Falloff;
 	TMap<FName, double> LastPlayed;

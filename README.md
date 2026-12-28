@@ -1,4 +1,4 @@
-# Линия фронта
+# Wildmarch
 
 MOBA на Unreal Engine 5.9, код на C++.
 
@@ -16,3 +16,7 @@ MOBA на Unreal Engine 5.9, код на C++.
 - Перед работой: Fetch / Pull. После работы: Commit и Push.
 - Не менять одну и ту же карту или модель одновременно в разных копиях: такие файлы не объединяются.
 - Для Multi-User у обоих должна быть одна и та же версия из репозитория.
+
+- План разработки: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Как всё устроено: [docs/DESIGN.md](docs/DESIGN.md)
+- 10 героев: [docs/HEROES.md](docs/HEROES.md)

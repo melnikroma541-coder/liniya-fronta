@@ -115,6 +115,8 @@ AMobaUnit* AMobaGame::Spawn(EKind K, ETeam T, FVector P)
 	AMobaUnit* U = GetWorld()->SpawnActorDeferred<AMobaUnit>(AMobaUnit::StaticClass(), X, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	U->Kind = K; U->Team = T; U->FinishSpawning(X); return U;
 }
+/** how loud the player on this machine wants the battle or the menus */
+float AMobaGame::Loud(int32 O) const { const AMobaPlayer* PC = Cast<AMobaPlayer>(GetWorld()->GetFirstPlayerController()); return PC && PC->IsLocalController() ? PC->Opt[O] / 10.f : 1; }
 USoundBase* AMobaGame::Sound(const TCHAR* N)
 {
 	TObjectPtr<USoundBase>& S = Sounds.FindOrAdd(N); if (!S) S = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Sounds/S_%s.S_%s"), N, N)); return S;
@@ -125,7 +127,7 @@ void AMobaGame::Sfx(const TCHAR* N, const FVector& P, float V, float Vary)
 	// frequent sounds have three recordings each
 	static const TSet<FString> Many = {TEXT("Swing"), TEXT("HitFlesh"), TEXT("HitMetal"), TEXT("HitBlade"), TEXT("Bow"), TEXT("ArrowHit"), TEXT("Step"), TEXT("CreepDeath"), TEXT("Hurt")};
 	const int32 Pick = Many.Contains(N) ? FMath::RandRange(1, 3) : 1; const FString Full = Pick > 1 ? FString::Printf(TEXT("%s_%d"), N, Pick) : FString(N);
-	if (USoundBase* S = Sound(*Full)) UGameplayStatics::PlaySoundAtLocation(this, S, P, V, FMath::FRandRange(1 - Vary, 1 + Vary), 0, Falloff);
+	if (USoundBase* S = Sound(*Full)) UGameplayStatics::PlaySoundAtLocation(this, S, P, V * Loud(VolFx), FMath::FRandRange(1 - Vary, 1 + Vary), 0, Falloff);
 }
 void AMobaGame::Alarm(AMobaUnit* B) { for (AMobaUnit* H : Heroes) if (H && H->Team == B->Team) if (AMobaPlayer* PC = PcOf(H)) PC->C_Note(3, B->GetActorLocation(), B->Kind == EKind::Throne); }
 /** photographs the level from above; done a few times while textures and grass stream in */
@@ -139,7 +141,7 @@ void AMobaGame::TakeMapShot()
 	for (AMobaUnit* U : Units) MapEye->GetCaptureComponent2D()->HiddenActors.AddUnique(U);
 	MapEye->GetCaptureComponent2D()->CaptureScene();
 }
-void AMobaGame::Ui(const TCHAR* N, float V) { if (!bMute) if (USoundBase* S = Sound(N)) UGameplayStatics::PlaySound2D(this, S, V); }
+void AMobaGame::Ui(const TCHAR* N, float V) { if (!bMute) if (USoundBase* S = Sound(N)) UGameplayStatics::PlaySound2D(this, S, V * Loud(FCString::Strcmp(N, TEXT("Ambient")) ? VolUi : VolFx)); }
 void AMobaGame::Shake(const FVector& P, float X)
 {
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) if (AMobaCamera* C = Cast<AMobaCamera>(PC->GetPawn())) C->Trauma = FMath::Min(1.f, C->Trauma + X * FMath::Clamp(1.3f - FVector::Dist2D(P, C->Focus) / 1800, 0.f, 1.f));

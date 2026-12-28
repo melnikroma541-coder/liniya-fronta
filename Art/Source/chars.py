@@ -371,6 +371,123 @@ def hunter():
     for k in range(3): m.add(plate([(.02, 0), (.18, 0), (.14, .05), (0, .05)], .008), IVORY, bevel=0, xf=A@R('X', 120*k), **N)
     return m.finish()
 
+COPPER = hexc('b8693c')
+GCAPE = knots([(1.5, 'spine_02'), (1.32, 'cape_01'), (.92, 'cape_02'), (.5, 'cape_03')])
+def gromnitsa():
+    """storm mage of the outpost; reference: Art/Concepts/Gromnitsa.png"""
+    m = Model('SM_Gromnitsa'); M = dict(mat='Metal')
+    pants, vest, hair, skin = hexc('3a3a42'), hexc('4e3222'), hexc('1c1a22'), hexc('d8a07c')
+    m.j.update(pelvis=(0, 0, .95), spine_01=(0, 0, 1.08), spine_02=(0, 0, 1.24), head=(0, 0, 1.6), cape_01=(0, .19, 1.5), cape_02=(0, .27, 1.1), cape_03=(0, .33, .7))
+    for s in (-1, 1):
+        q = LR(s); m.j.update({'thigh_'+q: (s*.11, 0, .93), 'calf_'+q: (s*.18, 0, .5), 'foot_'+q: (s*.215, .01, .13)})
+        m.b = lambda co, q=q: (lambda t: {'thigh_'+q: 1-t, 'calf_'+q: t})(max(0, min(1, (.54-co.z)/.08)))
+        m.add(limb((s*.105, 0, .97), (s*.205, 0, .38), [(0, .125, .135), (.45, .108, .115), (1, .085, .09)], 8), pants, bevel=.01, edge=.05)
+        X = T(s*.215, 0, 0); m.b = 'calf_'+q
+        m.add(body([(.1, .09, .105), (.26, .1, .112), (.4, .118, .125)], 8), LEATHER, bevel=.012, xf=X)
+        m.add(body([(.38, .13, .137), (.47, .138, .145)], 8), LEATHER*1.35, bevel=.014, xf=X)
+        m.add(body([(.13, .108, .122), (.17, .108, .122)], 8), LEATHER*.7, bevel=.008, xf=X)
+        m.add(plate([(-.05, .18), (.05, .18), (.075, .41), (.055, .44), (-.055, .44), (-.075, .41)], .03, .3), STEEL*1.1, bevel=.01, xf=X@T(0, -.108, 0)@R('X', 3), edge=.4, **M)
+        F = X@R('Z', s*12); m.b = 'foot_'+q
+        m.add(body([(0, .1, .18, -.065), (.035, .104, .184, -.065), (.095, .094, .155, -.048), (.16, .088, .105, 0)], 8, 2.6), LEATHER*1.1, bevel=.013, xf=F)
+        m.add(body([(0, .11, .19, -.065), (.03, .11, .19, -.065)], 8, 2.6), LEATHER*.5, bevel=.006, xf=F)
+    # hips and robe panels
+    m.b = 'pelvis'
+    m.add(body([(.84, .185, .15), (.96, .205, .16), (1.13, .15, .125)], 10, 2.2), pants*.9, bevel=.01, edge=.05)
+    m.b = skirt(1.14, .6, .62)
+    side = [(-.07, 0), (.07, 0), (.12, -.5), (.1, -.54), (-.1, -.54), (-.12, -.5)]
+    for a in (40, 84, -40, -84): bordered(m, side, R('Z', a)@T(0, -(.135+.035*abs(sin(radians(a)))), 1.14)@R('X', -13), TEAL*1.05, .022, .3, .026)
+    bordered(m, [(-.068, 0), (.068, 0), (.1, -.76), (0, -.86), (-.1, -.76)], T(0, -.165, 1.14)@R('X', -9), TEAL*1.2, .028, .18, .026)
+    # torso
+    m.b = knots([(1.3, 'spine_02'), (1.15, 'spine_01'), (1.0, 'pelvis')])
+    m.add(body([(1.06, .155, .13), (1.16, .138, .118), (1.28, .168, .14), (1.42, .2, .15), (1.5, .185, .13), (1.56, .1, .09)], 10, 2.3), vest*1.15, bevel=.012, edge=.15)
+    for z in (1.2, 1.27): m.add(body([(z, .152+.12*(z-1.2), .13+.1*(z-1.2)), (z+.045, .16+.12*(z-1.2), .137+.1*(z-1.2))], 10, 2.3), vest*.8, bevel=.007)
+    m.b = 'spine_02'
+    m.add(hull([V((s*x, y, z)) for s in (-1, 1) for x, y, z in ((.05, -.2, 1.4), (.13, -.16, 1.41), (.17, -.08, 1.38), (.07, -.12, 1.27), (.1, -.12, 1.53), (.02, -.14, 1.53))]), vest, bevel=.012)
+    bordered(m, mirror([(0, -.185), (.085, -.165), (.165, -.07), (.165, .06), (.1, .13), (0, .13)]), T(0, -.183, 1.405)@R('X', 5), STEEL, .032, .42, .026)
+    m.add(plate([(x*.088, z*.092) for x, z in EMBLEM], .03, .42), IVORY, bevel=.004, xf=T(0, -.215, 1.41)@R('X', 5), edge=.1)
+    m.b = 'pelvis'
+    m.add(body([(1.095, .172, .15), (1.185, .162, .142)], 10, 2.3), LEATHER*1.15, bevel=.012)
+    X = T(0, -.158, 1.14); m.add(box(.135, .045, .125), GOLD, bevel=.014, xf=X, edge=.5, **M); m.add(box(.08, .055, .07), LEATHER*.6, bevel=.006, xf=X)
+    # high collar, open at the front
+    m.b = 'spine_02'
+    def col(u, v): a = radians(lerp(-140, 140, u)); r = lerp(.125, .205, v**.8); return V((sin(a)*r, cos(a)*r*.95+.02, lerp(1.5, 1.73-.07*(abs(2*u-1)**3), v)))
+    m.add(sheet(col, 10, 2, .024), TEAL*1.1, bevel=0, grad=(.7, 1.15))
+    trim(m, [col(0, 0), col(0, .5)]+[col(i/10, 1) for i in range(11)]+[col(1, .5), col(1, 0)], .017, seg=32)
+    # shoulders: leather pad on the right, steel with a lightning rod on the left
+    m.b = lambda co: {'spine_02': .6, 'upperarm_r': .4}
+    P = T(-.245, 0, 1.485)@R('Y', -28); m.add(body([(0, .105, .115), (.045, .095, .105), (.075, .055, .065)], 6, 2.6), LEATHER*1.3, bevel=.012, xf=P); m.add(body([(-.03, .112, .122), (.008, .112, .122)], 6, 2.6), LEATHER*.85, bevel=.008, xf=P)
+    m.add(ball(.02, sub=1), STEEL*1.3, bevel=0, xf=P@T(-.03, -.09, .055), **M)
+    m.b = lambda co: {'spine_02': .75, 'upperarm_l': .25}
+    P = T(.275, 0, 1.49)@R('Y', 16)
+    m.add(body([(0, .15, .155), (.07, .14, .145), (.13, .1, .105), (.16, .055, .06)], 8, 2.6), STEEL*1.05, bevel=.014, xf=P, edge=.4, **M)
+    m.add(body([(-.035, .16, .165), (.02, .16, .165)], 8, 2.6), GOLD, bevel=.012, xf=P, edge=.5, **M)
+    L = T(.285, .01, 1.63)
+    for z, r in ((0, .058), (.045, .05)): m.add(lathe([(r*.8, z), (r, z+.012), (r, z+.03), (r*.8, z+.042)], 8), COPPER, bevel=.005, xf=L, **M)
+    m.add(lathe([(.027, .08), (.024, .22), (.034, .235), (.034, .26)], 8), COPPER, bevel=.004, xf=L, **M)
+    for x in (-1, 0, 1): m.add(tube([(0, 0, .245), (x*.06, 0, .27), (x*.068, 0, .32), (x*.062, 0, .4 if x else .43)], [.021, .021, .02, .004], 5, 7), COPPER*1.1, bevel=.003, xf=L, **M)
+    # arms
+    def arm(s, el, h):
+        sh, el, h = V((s*.225, 0, 1.46)), V(el), V(h); d = (h-el).normalized(); q = LR(s)
+        m.j.update({'upperarm_'+q: sh, 'lowerarm_'+q: el, 'hand_'+q: h}); m.b = 'upperarm_'+q
+        m.add(limb(sh, el, [(-.12, .07, .075), (.2, .086, .09), (1.05, .068, .07)], 8), TEAL*.95, bevel=.01, edge=.05)
+        m.b = 'lowerarm_'+q
+        m.add(limb(el, h, [(-.1, .066, .068), (.3, .074, .074), (.95, .052, .052)], 8), TEAL*.85, bevel=.008, edge=.05)
+        for t in (.22, .43, .64): m.add(limb(el, h, [(t, .083-.018*t, .083-.018*t), (t+.035, .1-.022*t, .1-.022*t), (t+.115, .1-.022*t, .1-.022*t), (t+.15, .083-.018*t, .083-.018*t)], 10, 2), COPPER, bevel=.005, edge=.5, **M)
+        m.b = 'hand_'+q; return h, d
+    glove = LEATHER*.95
+    h, d = arm(-1, (-.35, .03, 1.23), (-.42, -.2, 1.02)); fist(m, h, glove, .8, d)
+    W = h+d*.05; h, d = arm(1, (.36, .03, 1.22), (.45, -.13, .98)); H = frame(h, h+d)
+    m.add(box(.055, .11, .11, .95), glove, bevel=.014, xf=H@T(0, 0, .045))
+    for i in range(4): y = -.042+.028*i; m.add(tube([(0, y, .09), (.004, y*1.15, .14), (-.012, y*1.25, .185-.012*abs(i-1.5))], [.0165, .0155, .011], 5, 4), glove*1.08, bevel=0, xf=H)
+    m.add(tube([(0, -.045, .03), (-.012, -.085, .07), (-.02, -.092, .115)], [.021, .018, .012], 5, 4), glove*1.08, bevel=0, xf=H)
+    # staff
+    m.b = 'weapon'; m.j['weapon'] = W; X = T(W.x, W.y, 0); G = dict(grp='Weapon'); wood = hexc('5a3826')
+    m.add(lathe([(.034, .1), (.031, .6), (.033, 1.2), (.035, 1.66)], 8), wood, bevel=.004, xf=X, **G)
+    m.add(lathe([(.036, .02), (.052, .045), (.052, .12), (.038, .15)], 8), STEEL, bevel=.008, xf=X, **G, **M)
+    for i in range(5): m.add(lathe([(.041, .88+.055*i), (.045, .9+.055*i), (.041, .93+.055*i)], 8), LEATHER*1.4, bevel=.004, xf=X, **G)
+    m.add(lathe([(.04, 1.6), (.062, 1.64), (.062, 1.68), (.045, 1.7), (.075, 1.76), (.06, 1.79)], 8), COPPER, bevel=.008, xf=X, edge=.5, **G, **M)
+    for i in range(3): m.add(tube([(.03, 0, 1.75), (.13, 0, 1.81), (.15, 0, 1.9), (.115, 0, 2.06)], [.034, .034, .03, .005], 5, 9), COPPER*1.08, bevel=.005, xf=X@R('Z', 120*i-90), **G, **M)
+    m.add(crystal(.07, .27), glowc('4aa8e0', 'c4f0ff'), 'Glow', bevel=.006, xf=X@T(0, 0, 1.78), edge=0, **G)
+    # head
+    m.b = 'head'
+    m.add(limb((0, .01, 1.52), (0, 0, 1.68), [(0, .062, .062), (1, .058, .058)], 8), skin*.85, bevel=0)
+    m.add(body([(1.662, .036, .036, -.068), (1.684, .066, .07, -.046), (1.735, .106, .112, -.01), (1.79, .121, .123, 0), (1.9, .114, .12, 0)], 12, 2.05), skin, bevel=.006, edge=.02, smooth=True)
+    m.add(hull([V(p) for p in ((-.008, -.118, 1.82), (.008, -.118, 1.82), (-.016, -.116, 1.765), (.016, -.116, 1.765), (0, -.146, 1.77), (0, -.13, 1.8), (0, -.114, 1.758))]), skin*1.08, bevel=.004, edge=.03)
+    lip = hexc('a85a4c')
+    m.add(hull([V((s*x, y, z)) for s in (-1, 1) for x, y, z in ((.036, -.102, 1.722), (.012, -.127, 1.733), (.014, -.127, 1.711), (.0, -.1, 1.722))]), lip, bevel=.003, edge=.05)
+    for s in (-1, 1):
+        m.add(ball(.029, .013, .019, 2), hexc('f4eee0'), bevel=0, xf=T(s*.052, -.108, 1.808)@R('Z', s*20), grad=(1, 1)); m.add(ball(.0145, .008, .0175, 2), hexc('2f5f86'), bevel=0, xf=T(s*.05, -.1185, 1.808), grad=(1, 1))
+        m.add(tube([(s*.022, -.118, 1.818), (s*.05, -.122, 1.829), (s*.088, -.1, 1.82)], [.004, .007, .005], 4, 5), hair, bevel=0)
+        m.add(tube([(s*.02, -.123, 1.848), (s*.058, -.12, 1.865), (s*.096, -.092, 1.852)], [.0055, .0065, .002], 4, 6), hair, bevel=0)
+        m.add(hull([V((s*x, y, z)) for x, y, z in ((.1, .0, 1.83), (.128, .01, 1.84), (.1, .03, 1.82), (.105, .01, 1.76), (.125, .02, 1.8))]), skin*.95, bevel=.004)
+    for a, b in (((.05, 1.79), (.074, 1.765)), ((.074, 1.765), (.062, 1.748)), ((.062, 1.748), (.082, 1.72))): m.add(tube([(a[0], -.119+(a[0]-.05)*.62, a[1]-.008), (b[0], -.119+(b[0]-.05)*.62, b[1]-.008)], [.005, .004], 4, 2), hexc('a8382c'), bevel=0)
+    # hair and circlet
+    m.add(ball(.137, .15, .135, 2), hair*1.25, bevel=0, xf=T(0, .022, 1.9), grad=(.8, 1.15))
+    m.add(hull([V((s*x, y, z)) for s in (-1, 1) for x, y, z in ((.13, .03, 1.88), (.132, .09, 1.76), (.1, .14, 1.68), (.045, .17, 1.655), (.07, .165, 1.8), (.1, .02, 1.7), (.05, .15, 1.92))]), hair*1.2, bevel=.012, edge=.1)
+    for s in (-1, 1):
+        for k in range(4): m.add(tube([(s*(.012+.026*k), -.115+.012*k, 1.925-.004*k), (s*(.03+.032*k), -.05+.01*k, 1.99-.02*k), (s*(.03+.032*k), .08, 1.99-.03*k), (s*(.012+.02*k), .17, 1.86-.03*k), (s*.01, .185, 1.7)], [.018, .034, .036, .03, .012], 5, 10, .7), hair*(1.3+.14*(k % 2)), bevel=.004, edge=.1)
+        m.add(tube([(s*.07, -.112, 1.915), (s*.119, -.075, 1.87), (s*.136, -.035, 1.78), (s*.128, .02, 1.7), (s*.07, .12, 1.65)], [.016, .03, .034, .034, .02], 5, 10), hair*1.45, bevel=.005, edge=.1)
+    m.add(body([(1.885, .154, .188, .035), (1.915, .153, .187, .035)], 12, 2.1), COPPER, bevel=.006, edge=.5, **M)
+    m.add(hull([V(p) for p in ((-.017, -.146, 1.87), (.017, -.146, 1.87), (0, -.17, 1.88), (-.017, -.142, 1.96), (.017, -.142, 1.96), (0, -.165, 1.96), (0, -.146, 2.03))]), COPPER*1.12, bevel=.004, **M)
+    # split, scorched cape
+    m.b = GCAPE; burn = hexc('2a1710')
+    def cp(u, v):
+        x = (u-.5)*2; w = lerp(.215, .44, v**.85); sl = .06*max(0, v-.5)*(1 if x > 0 else -1)*(1-abs(x))
+        return V((x*w+sl, lerp(.185, .37, v)-.17*x*x*(1-.3*v)+.022*sin(u*25)*v, lerp(1.53, .4, v)))
+    cloth = lambda f: mix(TEAL, burn, (.6-f.calc_center_median().z)/.24)
+    for k, (a, b) in enumerate(((0, .499), (.501, 1))):
+        f = lambda u, v, a=a, b=b: cp(lerp(a, b, u), v)
+        g = lambda u, v: f(u, v)+V((0, 0, (.055 if round(u*10) % 2 else -.02)*max(0, (v-.9)/.1)))
+        m.add(sheet(g, 10, 12, .024), cloth, bevel=0, grad=(.65, 1.12), grp='Cape', jit=.03)
+        for e, lo in (((0, .1), 0 if k == 0 else .5), ((.9, 1), .5 if k == 0 else 0)): m.add(sheet(lambda u, v: f(lerp(*e, u), min(.985, lerp(lo, 1, v))), 1, 6 if lo else 12, .05), GOLD, bevel=0, grp='Cape', **M)
+    # braid over the cape
+    B = [V((0, .175, 1.7)), V((0, .235, 1.56)), V((0, .275, 1.4)), V((0, .31, 1.23)), V((0, .335, 1.06)), V((0, .35, .92))]
+    for i, (p, q) in enumerate(zip(B, B[1:])):
+        r = .074-.007*i; end = i == len(B)-2
+        m.add(limb(p, q, [(0, r*.55, r*.5), (.4, r, r*.85), (1, r*(.12 if end else .55), r*(.12 if end else .5))], 6, 2), hair*1.35, bevel=.008, edge=.1, grp='Cape')
+        if i: m.add(limb(p, q, [(-.09, r*.72, r*.68), (.09, r*.72, r*.68)], 8, 2), COPPER, bevel=.006, edge=.5, grp='Cape', **M)
+    return m.finish()
+
 def crys(m, p, d, r, h, a, b): m.add(crystal(r, h), glowc(a, b), 'Glow', bevel=.008, xf=T(*p)@frame((0, 0, 0), d), edge=0, grad=(.8, 1.1))
 def golem(boss=False):
     """walking boulders; the boss is the same skeleton, bigger, with molten cracks and horns"""

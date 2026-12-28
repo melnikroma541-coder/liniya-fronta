@@ -60,7 +60,7 @@ class Model:
             c = color(f) if callable(color) else color
             kd = kind_of(c, mat); c = c*(1+random.uniform(-jit, jit)*(1 if kd == 'stone' else .25))
             if mat != 'Glow': g_ = c.x*.3+c.y*.6+c.z*.1; c = mix(V((g_, g_, g_)), c, .84)*.93
-            if f[mark]: c = mix(c*1.15, warm, edge*{'metal': .3, 'stone': .1}.get(kd, .03))   # worn edges on metal, hardly any on cloth
+            if f[mark]: c = mix(c*1.04, warm, edge*(.08 if kd == 'metal' else .02))   # real wear comes from the material, broken up by noise
             f.material_index, f.smooth, f[gid] = MATS.index(mat), smooth, s.names.index(grp)
             for l in f.loops:
                 k = lerp(grad[0], grad[1], (l.vert.co.z-lo)/max(hi-lo, 1e-6))
@@ -95,28 +95,65 @@ class Model:
         return o
 
 def material(kind):
+    """vertex colour plus what makes a surface look used: creases, fading, worn edges, scratches, patina, dirt. Also builds a height for the normal bake"""
     m = bpy.data.materials.get('src_'+kind)
     if m: return m
     m = bpy.data.materials.new('src_'+kind); m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links
     p = next(x for x in n if x.type == 'BSDF_PRINCIPLED')
-    a = n.new('ShaderNodeVertexColor'); a.layer_name = 'Col'
-    out = a.outputs['Color']
+    a = n.new('ShaderNodeVertexColor'); a.layer_name = 'Col'; out = a.outputs['Color']
     if kind != 'Glow':
-        geo = n.new('ShaderNodeNewGeometry'); nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.5; nz.inputs['Detail'].default_value = 3
-        l.new(geo.outputs['Position'], nz.inputs['Vector'])
-        mr = n.new('ShaderNodeMapRange'); mr.inputs[1].default_value = .3; mr.inputs[2].default_value = .7; mr.inputs[3].default_value = .8; mr.inputs[4].default_value = 1.14
-        l.new(nz.outputs[0], mr.inputs[0])
-        ao = n.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .3; ao.samples = 8
-        r2 = n.new('ShaderNodeMapRange'); r2.inputs[1].default_value = .15; r2.inputs[2].default_value = .9; r2.inputs[3].default_value = .26; r2.inputs[4].default_value = 1.05
-        l.new(ao.outputs['AO'], r2.inputs[0])
-        fine = n.new('ShaderNodeTexNoise'); fine.inputs['Scale'].default_value = 38; fine.inputs['Detail'].default_value = 6; fine.inputs['Roughness'].default_value = .7; l.new(geo.outputs['Position'], fine.inputs['Vector'])
-        r3 = n.new('ShaderNodeMapRange'); r3.inputs[1].default_value = .3; r3.inputs[2].default_value = .7; r3.inputs[3].default_value = .74 if kind == 'Metal' else .84; r3.inputs[4].default_value = 1.18 if kind == 'Metal' else 1.12; l.new(fine.outputs[0], r3.inputs[0])
-        m0 = n.new('ShaderNodeMath'); m0.operation = 'MULTIPLY'; l.new(mr.outputs[0], m0.inputs[0]); l.new(r3.outputs[0], m0.inputs[1])
-        mu = n.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; l.new(m0.outputs[0], mu.inputs[0]); l.new(r2.outputs[0], mu.inputs[1])
-        vm = n.new('ShaderNodeVectorMath'); vm.operation = 'SCALE'; l.new(out, vm.inputs[0]); l.new(mu.outputs[0], vm.inputs['Scale'])
-        out = vm.outputs[0]
-    m['out_node'] = out.node.name
+        def put(sock, v):
+            if hasattr(v, 'links') or hasattr(v, 'is_linked'): l.new(v, sock)
+            else: sock.default_value = v
+        def op(o, *v):
+            q = n.new('ShaderNodeMath'); q.operation = o
+            for s, x in zip(q.inputs, v): put(s, x)
+            return q.outputs[0]
+        mul, add, sub = (lambda *v: op('MULTIPLY', *v)), (lambda *v: op('ADD', *v)), (lambda *v: op('SUBTRACT', *v))
+        def rng(x, a0, a1, b0=0, b1=1):
+            if a0 > a1: a0, a1, b0, b1 = a1, a0, b1, b0   # the node does not take a falling range
+            q = n.new('ShaderNodeMapRange'); q.interpolation_type = 'SMOOTHSTEP'
+            for s, v in zip(q.inputs, (x, a0, a1, b0, b1)): put(s, v)
+            return q.outputs[0]
+        def blend(f, c0, c1, how='MIX'):
+            q = n.new('ShaderNodeMix'); q.data_type = 'RGBA'; q.blend_type = how; put(q.inputs[0], f); put(q.inputs[6], c0); put(q.inputs[7], c1); return q.outputs[2]
+        geo = n.new('ShaderNodeNewGeometry'); pos = n.new('ShaderNodeTexCoord').outputs['Object']
+        def nz(scale, detail=4, rough=.55, stretch=(1, 1, 1), dist=0):
+            v = n.new('ShaderNodeVectorMath'); v.operation = 'MULTIPLY'; l.new(pos, v.inputs[0]); v.inputs[1].default_value = stretch
+            q = n.new('ShaderNodeTexNoise'); l.new(v.outputs[0], q.inputs['Vector'])
+            for k, x in (('Scale', scale), ('Detail', detail), ('Roughness', rough), ('Distortion', dist)): q.inputs[k].default_value = x
+            return q.outputs[0]
+        def crack(scale):
+            q = n.new('ShaderNodeTexVoronoi'); q.feature = 'DISTANCE_TO_EDGE'; q.inputs['Scale'].default_value = scale
+            w = n.new('ShaderNodeVectorMath'); w.operation = 'ADD'; l.new(pos, w.inputs[0]); s = n.new('ShaderNodeVectorMath'); s.operation = 'SCALE'; s.inputs['Scale'].default_value = .06; t = n.new('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = 9; l.new(pos, t.inputs['Vector']); l.new(t.outputs[1], s.inputs[0]); l.new(s.outputs[0], w.inputs[1]); l.new(w.outputs[0], q.inputs['Vector']); return q.outputs['Distance']
+        k = n.new('ShaderNodeVertexColor'); k.layer_name = 'Mask'; sp = n.new('ShaderNodeSeparateColor'); l.new(k.outputs['Color'], sp.inputs[0])
+        stone = op('MINIMUM', sp.outputs[0], sp.outputs[1]); cloth = sub(sp.outputs[0], stone); hide = sub(sp.outputs[1], stone); metal = sp.outputs[2]
+        plain = sub(1, op('MINIMUM', 1, add(add(sp.outputs[0], sp.outputs[1]), metal)))
+        # how close a sharp edge is: the bevelled normal leaves the true one
+        bv = n.new('ShaderNodeBevel'); bv.samples = 8; bv.inputs['Radius'].default_value = .014; dt = n.new('ShaderNodeVectorMath'); dt.operation = 'DOT_PRODUCT'; l.new(bv.outputs[0], dt.inputs[0]); l.new(geo.outputs['True Normal'], dt.inputs[1]); edge = rng(dt.outputs['Value'], .995, .9)
+        ao = n.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = .22; ao.samples = 12; cav = rng(ao.outputs['AO'], .35, .95, 1, 0)
+        big, mid, fine = nz(3.2, 3), nz(13, 5, .6), nz(60, 6, .7)
+        fold = nz(7, 2, .4, (1.7, 1.7, .32), .8); streak = nz(26, 4, .6, (1.6, 1.6, .16)); scr = nz(48, 3, .5, (.16, 1.3, 1.1), .3); scr2 = nz(52, 3, .5, (1.3, .9, .14), .4); cr, cr2 = crack(17), crack(42); val = n.new('ShaderNodeSeparateColor'); val.mode = 'HSV'; l.new(out, val.inputs[0]); lit = rng(val.outputs[2], .12, .4)
+        worn = mul(edge, rng(mid, .42, .62)); soot = mul(cav, rng(mid, .25, .7, .55, 1))
+        scratch = op('MAXIMUM', rng(scr, .66, .71), rng(scr2, .67, .72))
+        hsv = lambda c, s, v: (lambda q: (put(q.inputs['Color'], c), put(q.inputs['Saturation'], s), put(q.inputs['Value'], v), q.outputs[0])[3])(n.new('ShaderNodeHueSaturation'))
+        c = hsv(out, .97, 1.22)
+        c = blend(mul(cloth, rng(fold, .36, .66, .55, 0)), c, hsv(c, 1.05, .42)); c = blend(mul(cloth, rng(streak, .5, .74, 0, .5)), c, hsv(c, .6, 1.6)); c = blend(mul(cloth, mul(worn, .6)), c, hsv(c, .45, 1.9))
+        c = blend(mul(hide, mul(rng(cr2, .0, .07, .5, 0), rng(mid, .4, .65))), c, hsv(c, 1, .5)); c = blend(mul(hide, rng(mid, .45, .75, 0, .55)), c, hsv(c, .8, 1.7)); c = blend(mul(hide, mul(worn, .8)), c, hsv(c, .6, 2.3))
+        c = blend(mul(metal, .4), c, hsv(c, .95, .6)); c = blend(mul(metal, rng(big, .45, .7, 0, .5)), c, hsv(c, .8, .5)); c = blend(mul(metal, mul(rng(mid, .56, .68), mul(add(cav, .25), .8))), c, (.075, .034, .014, 1)); c = blend(mul(metal, mul(scratch, .55)), c, hsv(c, .6, 2.2)); c = blend(mul(metal, worn), c, hsv(c, .55, 2.9))
+        c = blend(mul(mul(plain, lit), rng(big, .42, .68, 0, .3)), c, (.42, .12, .07, 1), 'SOFT_LIGHT'); c = blend(mul(plain, rng(mid, .4, .7, 0, .22)), c, hsv(c, 1.1, .7))
+        c = blend(mul(stone, mul(rng(cr, .0, .045, .5, 0), rng(big, .45, .6))), c, hsv(c, 1, .45)); c = blend(mul(stone, rng(mid, .4, .72, 0, .45)), c, hsv(c, .9, .55)); c = blend(mul(stone, mul(worn, .6)), c, hsv(c, .8, 1.6))
+        c = blend(mul(soot, sub(.62, mul(plain, .3))), c, hsv(c, .9, .22))
+        z = n.new('ShaderNodeSeparateXYZ'); l.new(pos, z.inputs[0]); mud = mul(rng(add(z.outputs[2], mul(mid, .34)), .4, .12), .5); c = blend(mud, c, (.052, .036, .022, 1))
+        sc = n.new('ShaderNodeVectorMath'); sc.operation = 'SCALE'; l.new(c, sc.inputs[0]); l.new(rng(fine, .25, .75, .84, 1.16), sc.inputs['Scale']); out = sc.outputs[0]
+        # heights in metres
+        hgt = mul(cloth, add(mul(fold, .034), mul(streak, .004)))
+        hgt = add(hgt, mul(hide, add(mul(rng(cr2, 0, .08, -.0022, 0), rng(mid, .4, .65)), add(mul(mid, .008), mul(fine, .0012)))))
+        hgt = add(hgt, mul(metal, sub(mul(mid, .006), add(mul(scratch, .0012), mul(worn, .0025)))))
+        hgt = add(hgt, mul(stone, add(rng(cr, 0, .05, -.006, 0), mul(mid, .014)))); hgt = add(hgt, mul(plain, add(mul(mid, .0035), mul(fine, .0007))))
+        bp = n.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = 1; l.new(hgt, bp.inputs['Height']); l.new(bv.outputs[0], bp.inputs['Normal']); l.new(bp.outputs[0], p.inputs['Normal'])
+    m['out_node'] = out.node.name; m['out_sock'] = out.identifier
     l.new(out, p.inputs['Base Color'])
     setup(p, kind)
     if kind == 'Glow': l.new(out, p.inputs['Emission Color'])

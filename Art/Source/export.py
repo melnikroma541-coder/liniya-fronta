@@ -15,13 +15,20 @@ def bake(o, size=2048):
     name = 'T_'+o.name[3:]+'_BC'; img = bpy.data.images.new(name, size, size)
     for m in o.data.materials:
         n, l = m.node_tree.nodes, m.node_tree.links
-        e = n.new('ShaderNodeEmission'); src = n[m['out_node']]
-        l.new(src.outputs['Color'] if 'Color' in src.outputs else src.outputs[0], e.inputs[0])
+        e = n.new('ShaderNodeEmission'); l.new(next(s for s in n[m['out_node']].outputs if s.identifier == m['out_sock']), e.inputs[0])
         l.new(e.outputs[0], next(x for x in n if x.type == 'OUTPUT_MATERIAL').inputs[0])
         t = n.new('ShaderNodeTexImage'); t.image = img; n.active = t; t.select = True
     sc = bpy.context.scene; sc.cycles.samples = 16; sc.render.bake.margin = 6
     others = [x for x in bpy.data.objects if x is not o]
     for x in others: x.hide_render = True
+    # relief first, while the full surface shader is still connected (DirectX green, for Unreal)
+    nm = bpy.data.images.new(name[:-2]+'N', size, size); nm.colorspace_settings.name = 'Non-Color'
+    for m in o.data.materials:
+        n, l = m.node_tree.nodes, m.node_tree.links; to = next(x for x in n if x.type == 'OUTPUT_MATERIAL').inputs[0]; em = to.links[0].from_socket
+        l.new(next(x for x in n if x.type == 'BSDF_PRINCIPLED').outputs[0], to); n.active.image = nm; m['em'] = em.node.name
+    sc.render.bake.normal_g = 'NEG_Y'; bpy.ops.object.bake(type='NORMAL'); nm.filepath_raw = f'{TEX}/{name[:-2]}N.png'; nm.file_format = 'PNG'; nm.save()
+    for m in o.data.materials:
+        n, l = m.node_tree.nodes, m.node_tree.links; l.new(n[m['em']].outputs[0], next(x for x in n if x.type == 'OUTPUT_MATERIAL').inputs[0]); n.active.image = img
     bpy.ops.object.bake(type='EMIT')
     img.filepath_raw = f'{TEX}/{name}.png'; img.file_format = 'PNG'; img.save()
     # second bake: surface classes
@@ -78,7 +85,7 @@ def main():
     reset(); scene_setup(64, 64)
     for q in bpy.data.objects[:]: bpy.data.objects.remove(q)
     sets = {'Buildings': [build.tower, build.throne], 'Works': [build.barricade, build.logs, build.trail, build.spot, build.trophy],
-            'Creeps': [lambda k=k: chars.creep(k) for k in chars.KINDS], 'Heroes': [chars.captain, chars.hunter]}
+            'Creeps': [lambda k=k: chars.creep(k) for k in chars.KINDS], 'Heroes': [chars.captain, chars.hunter, chars.gromnitsa]}
     if os.environ.get('ONLY'): sets = {k: v for k, v in sets.items() if k in os.environ['ONLY'].split(',')}
     done = {}
     for s, fs in sets.items():
