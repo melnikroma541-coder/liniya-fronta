@@ -1,0 +1,1 @@
+"/c/Program Files (x86)/Steam/steamapps/common/Blender/blender.exe" -b --python-exit-code 1 --python-expr "import sys,runpy;sys.path.insert(0,'.');runpy.run_path('$1',run_name='__main__')" 2>&1 | grep -v "^Fra\|^$\|HIP\|quit\|hash"

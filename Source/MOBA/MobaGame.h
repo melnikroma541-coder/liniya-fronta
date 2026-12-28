@@ -1,0 +1,149 @@
+#pragma once
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
+#include "MobaUnit.h"
+#include "MobaMap.h"
+#include "MobaGame.generated.h"
+
+UENUM() enum class EPhase : uint8 { Select, Play, Over };
+struct FFloatText { FVector P; FString S; FLinearColor C; float T = 0, Size = 18; };
+
+/** A person at the table: which side and hero they picked, and the hero they drive */
+UCLASS()
+class AMobaSeat : public APlayerState
+{
+	GENERATED_BODY()
+public:
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	UPROPERTY(Replicated) uint8 Hero = 0;
+	UPROPERTY(Replicated) uint8 Side = 0;
+	UPROPERTY(Replicated) int32 Slot = -1;
+	UPROPERTY(Replicated) bool bHost = false;
+};
+
+/** Server only: seats people, hands their heroes to bots when they leave */
+UCLASS()
+class AMobaMode : public AGameModeBase
+{
+	GENERATED_BODY()
+public:
+	AMobaMode();
+	virtual void PostLogin(APlayerController* PC) override;
+	virtual void Logout(AController* C) override;
+};
+
+/** The match. Lives on every machine: the host runs the rules, guests receive the state and draw it. */
+UCLASS()
+class AMobaGame : public AGameStateBase
+{
+	GENERATED_BODY()
+public:
+	AMobaGame();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	static AMobaGame* Of(const AActor* A) { return A && A->GetWorld() ? A->GetWorld()->GetGameState<AMobaGame>() : nullptr; }
+	AMobaUnit* Me() const;                         // the hero of the person at this machine
+	ETeam MyTeam() const;
+	class AMobaPlayer* PcOf(const AMobaUnit* H) const;   // host: who drives this hero, if anyone
+	void Tell(EFx T, AMobaUnit* A, AMobaUnit* B = nullptr, uint8 P = 0, const FVector& V = FVector::ZeroVector, const FVector& D = FVector::ZeroVector);   // host: repeat this moment on the guests' screens
+	void ShowDeath(AMobaUnit* Dead);
+	void Note(uint8 T, const FVector& P, int32 N);  // small personal messages: gold, denies, damage, alarms
+	virtual void BeginPlay() override;
+	virtual void Tick(float Dt) override;
+	void StartMatch_();
+	void OnDeath(AMobaUnit* Dead, AMobaUnit* Killer);
+	void Say(const FString& S);                     // host: to everyone
+	void Hear(const FString& S) { Feed.Insert({S, Clock}, 0); if (Feed.Num() > 5) Feed.SetNum(5); }
+	void Float(const FVector& P, const FString& S, FLinearColor C, float Size = 18) { Texts.Add({P, S, C, 0, Size}); }
+	void Ring(const FVector& P, float R, FLinearColor C, float Life = .45f, bool bFill = false);
+	void Shot(AMobaUnit* From, FVector P, AMobaUnit* At, float Dmg, FLinearColor C, float Speed);
+	void Bolt(AMobaUnit* From, FVector P, FVector Dir, float Range, float Width, float Dmg, FLinearColor C);
+	AMobaUnit* Spawn(EKind K, ETeam T, FVector P);
+	void Sfx(const TCHAR* Name, const FVector& P, float Volume = 1, float Vary = .08f);   // in the world
+	void Ui(const TCHAR* Name, float Volume = 1);                                          // flat
+	void Shake(const FVector& P, float Amount);
+	void Burst(const FVector& P, FLinearColor C, int32 N, float Speed, float Size, float Life = .5f, float Up = .8f, bool bBall = false);
+	class AMobaFx* Effect(int32 Mode, const FVector& P, const TCHAR* Mesh, const TCHAR* Mat, FLinearColor C, FVector Scale, float Life, FRotator R = FRotator::ZeroRotator);
+	void Slash(AMobaUnit* U, float Radius, FLinearColor C, float Arc, float Spin = 0, float Life = .22f);
+
+	UPROPERTY() TArray<TObjectPtr<AMobaUnit>> Units;
+	UPROPERTY(Replicated) TArray<TObjectPtr<AMobaUnit>> Heroes;   // 0-4 blue, 5-9 red
+	UPROPERTY(Replicated) int32 Score[2] = {0, 0};
+	// forest: one entry per camp, plus the boss
+	struct FCamp { TArray<TWeakObjectPtr<AMobaUnit>> Who; float T = 0; };
+	TArray<FCamp> Camps; UPROPERTY(Replicated) int32 CampMask = 0; UPROPERTY(Replicated) TObjectPtr<AMobaUnit> Boss; float BossT = 150; int32 BossN = 0; int32 BossPit = 0;
+	// the boss drops the trophy; whoever carries it hits harder and heals by striking, and loses it on death
+	UPROPERTY(Replicated) TObjectPtr<AMobaUnit> TrophyOwner; UPROPERTY(Replicated) bool bTrophyOnGround = false; UPROPERTY(Replicated) FVector TrophyAt = FVector::ZeroVector;
+	bool Sees(ETeam T, const AMobaUnit* U) const;
+	bool Near(const FVector& P) const;   // worth drawing: close to what the player looks at
+	UPROPERTY() TObjectPtr<class UTexture2D> FogTex;
+	int32 WaveExtra[2][3] = {{0, 0, 0}, {0, 0, 0}}; UPROPERTY(Replicated) int32 WaveNet[6] = {0, 0, 0, 0, 0, 0};
+	float Might[2] = {1, 1};   // creep strength, grows with every enemy tower destroyed
+	UPROPERTY(Replicated) EPhase Phase = EPhase::Select;
+	UPROPERTY(Replicated) ETeam Winner = ETeam::Blue;
+	UPROPERTY(ReplicatedUsing = OnRep_Clock) float ClockNet = 0; UFUNCTION() void OnRep_Clock();
+	float Clock = 0; UPROPERTY(Replicated) float WaveT = 0; UPROPERTY(Replicated) int32 Wave = 0;
+	TArray<TPair<FString, float>> Feed;
+	TArray<FFloatText> Texts;
+	bool bMute = false;
+	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> MapShot;   // the real map from above, for the minimap
+	bool bAuto = false;
+	TPair<FVector, float> Ping = {FVector::ZeroVector, -9};
+	void Snap(const FString& Name, float Delay) { if (bAuto && SnapT <= 0 && Snapped.FindOrAdd(Name)++ < 2) { SnapT = Delay; SnapName = FString::Printf(TEXT("fx_%s_%d.png"), *Name, Snapped[Name]); } }   // -MobaShots: picture of every spell
+private:
+	class USoundBase* Sound(const TCHAR* Name);
+	UPROPERTY() TMap<FName, TObjectPtr<class USoundBase>> Sounds;
+	UPROPERTY() TObjectPtr<class USoundAttenuation> Falloff;
+	TMap<FName, double> LastPlayed;
+	void SpawnWave();
+	void Siege();
+	void TickForest(float Dt);
+	void TickSight(float Dt);
+	void TickTrophy();
+	void ShowTrophy();
+	void Watch();   // notices changes worth a sound on this machine
+	TArray<FFxEvent> Outbox; EPhase WasPhase = EPhase::Select; int32 WasWave = 0;
+	UPROPERTY() TObjectPtr<AActor> TrophyActor;
+	float SightT = 0; TArray<float> Fog; TArray<uint8> FogPix; double LastTrophy = -99;
+	int32 SiegeN = 0;
+	void TakeMapShot();
+	UPROPERTY() TObjectPtr<class ASceneCapture2D> MapEye; float MapT = 0; int32 MapN = 0; double LastAlarm = -99;
+public:
+	void Alarm(AMobaUnit* Building);
+private:
+	void AutoTest(float Dt);
+	TMap<FString, int32> Snapped; float SnapT = 0; FString SnapName;
+	double StartReal = 0; float Limit = 0; int32 Minute = 0, ShotN = 0; float NextShot = 0;
+};
+
+/** A handful of chunky particles, in the same low-poly style as the models */
+UCLASS()
+class AMobaBurst : public AActor
+{
+	GENERATED_BODY()
+public:
+	AMobaBurst();
+	virtual void Tick(float Dt) override;
+	UPROPERTY() TObjectPtr<class UInstancedStaticMeshComponent> Mesh;
+	struct FBit { FVector P, V; FRotator R, W; float S; };
+	TArray<FBit> Bits; float Age = 0, Life = .5f;
+};
+
+/** Homing shot, piercing bolt, or a fading shape (ring, slash, shield, falling arrow) */
+UCLASS()
+class AMobaFx : public AActor
+{
+	GENERATED_BODY()
+public:
+	AMobaFx();
+	virtual void Tick(float Dt) override;
+	void Look(const TCHAR* Mesh, const TCHAR* Mat, FLinearColor C, FVector Scale);
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mesh;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Mat;
+	TWeakObjectPtr<AMobaUnit> From, At;
+	TArray<TWeakObjectPtr<AMobaUnit>> Struck;
+	int32 Mode = 0; // 0 ring, 1 homing, 2 bolt, 3 fade in place (Spin deg/s, follows From), 4 fall, 5 pillar
+	float Spin = 0, TrailT = 0; FVector Base = FVector::OneVector;
+	float Life = .45f, Age = 0, Dmg = 0, Speed = 0, Left = 0, Width = 0, Size = 1;
+	FVector Dir = FVector::ZeroVector; FLinearColor Color;
+};

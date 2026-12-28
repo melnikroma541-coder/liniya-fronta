@@ -1,0 +1,14 @@
+# Unreal пересоздаёт это сам
+/Binaries/
+/Intermediate/
+/Saved/
+/DerivedDataCache/
+/Build/
+/.vs/
+*.sln
+*.slnx
+# Мусор инструментов
+*.blend1
+__pycache__/
+/Art/Source/_prev/
+/Art/Renders/

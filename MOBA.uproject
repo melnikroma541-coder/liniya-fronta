@@ -1,0 +1,7 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Description": "Линия фронта: прототип линии 1 на 1",
+	"Modules": [ { "Name": "MOBA", "Type": "Runtime", "LoadingPhase": "Default" } ],
+	"Plugins": [ { "Name": "OnlineSubsystemUtils", "Enabled": true }, { "Name": "MultiUserClient", "Enabled": true, "TargetAllowList": [ "Editor" ] }, { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] } ]
+}
