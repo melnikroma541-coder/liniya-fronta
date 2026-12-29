@@ -217,14 +217,15 @@ def fx():
         n = os.path.basename(f)[3:-4]
         if only and n not in only: continue
         t = f'{ROOT}Art/Textures/T_Fx{n}_BC.png'; m = [a for a in imp(f, '/Game/Models/Fx', ui('sm')) if isinstance(a, E.StaticMesh)][0]; sl = m.static_materials
-        if os.path.exists(t):
+        painted_ = os.path.exists(t) and str(sl[0].material_slot_name) != 'M_Fx'   # ghosts have one colour, given by the game
+        if painted_:
             imp(t, '/Game/Textures')
             for a in imp(f'{ROOT}Art/Textures/T_Fx{n}_MK.png', '/Game/Textures'): a.set_editor_property('srgb', False); a.set_editor_property('compression_settings', E.TextureCompressionSettings.TC_MASKS); EAL.save_loaded_asset(a)
             sl = dress(sl)
         else:
             for q in sl: q.material_interface = E.load_asset('/Game/Materials/M_Shot')
         m.set_editor_property('static_materials', sl); EAL.save_loaded_asset(m)
-        if os.path.exists(t): relief('Fx'+n)
+        if painted_: relief('Fx'+n)
         log('fx', n)
 def painted(): icons('I_G_*.png', 'I_Rune_*.png')
 def one_hero(n):   # TeamDark: painted cloth has dark folds that must change colour with the team too

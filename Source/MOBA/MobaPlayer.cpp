@@ -90,10 +90,10 @@ void AMobaPlayer::Portrait(float Dt)
 	if (H->IsHidden()) return; bFace = true; if ((FaceT -= Dt) > 0 && FaceEye) return; FaceT = Opt[Quality] > 2 ? 1 / 30.f : 1 / 20.f;
 	if (!FaceEye)
 	{
-		Face = UKismetRenderingLibrary::CreateRenderTarget2D(this, 200, 200, RTF_RGBA8_SRGB); FaceEye = GetWorld()->SpawnActor<ASceneCapture2D>(); if (!FaceEye) { bFace = false; return; } USceneCaptureComponent2D* C = FaceEye->GetCaptureComponent2D();
-		C->TextureTarget = Face; C->FOVAngle = 30; C->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR; C->bCaptureEveryFrame = false; C->bCaptureOnMovement = false; C->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+		Face = UKismetRenderingLibrary::CreateRenderTarget2D(this, 200, 200, RTF_RGBA16f); FaceEye = GetWorld()->SpawnActor<ASceneCapture2D>(); if (!FaceEye) { bFace = false; return; } USceneCaptureComponent2D* C = FaceEye->GetCaptureComponent2D();
+		C->TextureTarget = Face; C->FOVAngle = 30; C->CaptureSource = ESceneCaptureSource::SCS_FinalToneCurveHDR; C->bCaptureEveryFrame = false; C->bCaptureOnMovement = false; C->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
 		FEngineShowFlags& F = C->ShowFlags; F.SetFog(false); F.SetVolumetricFog(false); F.SetAtmosphere(false); F.SetCloud(false); F.SetBloom(false); F.SetVignette(false); F.SetMotionBlur(false); F.SetDynamicShadows(false); F.SetAmbientOcclusion(false); F.SetLumenGlobalIllumination(false); F.SetLumenReflections(false); F.SetScreenSpaceReflections(false); F.SetTemporalAA(false);
-		FPostProcessSettings& Q = C->PostProcessSettings; Q.bOverride_AutoExposureMethod = Q.bOverride_AutoExposureBias = Q.bOverride_AutoExposureApplyPhysicalCameraExposure = true; Q.AutoExposureMethod = AEM_Manual; Q.AutoExposureApplyPhysicalCameraExposure = false; Q.AutoExposureBias = -1.1f; C->PostProcessBlendWeight = 1;
+		FPostProcessSettings& Q = C->PostProcessSettings; Q.bOverride_AutoExposureMethod = Q.bOverride_AutoExposureBias = Q.bOverride_AutoExposureApplyPhysicalCameraExposure = true; Q.AutoExposureMethod = AEM_Manual; Q.AutoExposureApplyPhysicalCameraExposure = false; Q.AutoExposureBias = .1f; C->PostProcessBlendWeight = 1;
 	}
 	USceneCaptureComponent2D* C = FaceEye->GetCaptureComponent2D(); if (!C->ShowOnlyActors.Contains(H)) { C->ShowOnlyActors.Reset(); C->ShowOnlyActors.Add(H); H->AlwaysMove(); }
 	const float Ht = Def(H->Kind).Height, R = H->Kind == EKind::Valun ? 1.5f : 1; const FVector F = H->GetActorForwardVector(), Eyes = H->GetActorLocation() + FVector(0, 0, Ht * (H->Kind == EKind::Valun ? .72f : .8f)) + F * 8, At = Eyes + F * 215 * R + H->GetActorRightVector() * -70 * R + FVector(0, 0, 22);

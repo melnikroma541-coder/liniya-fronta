@@ -213,13 +213,13 @@ AMobaFx* AMobaGame::Model(const TCHAR* Name, int32 Mode, const FVector& P, float
 	F->Mode = Mode; F->Life = Life; F->Home = P; F->Base = FVector(Scale); if (!F->Wear(Name, Mat, C, Mode == 7 ? .01f : Scale)) { F->Destroy(); return nullptr; }
 	return F;
 }
-void AMobaGame::Crown(const TCHAR* Name, const FVector& P, float R, int32 N, float Scale, float Life)
+void AMobaGame::Crown(const TCHAR* Name, const FVector& P, float R, int32 N, float Scale, float Life, const TCHAR* Mat, FLinearColor C)
 {
 	const float A0 = FMath::FRand() * 360;
 	for (int32 i = 0; i < N; ++i)
 	{
 		const float A = A0 + 360.f * i / N + FMath::FRandRange(-9.f, 9.f); const FVector D = FRotator(0, A, 0).Vector(); const FVector Q = FMobaMap::Ground(FVector2D(P + D * R * FMath::FRandRange(.88f, 1.08f)));
-		if (AMobaFx* F = Model(Name, 7, Q, Scale * FMath::FRandRange(.8f, 1.2f), Life * FMath::FRandRange(.9f, 1.1f), FRotationMatrix::MakeFromXZ(FRotator(0, FMath::FRand() * 360, 0).Vector(), FVector(D.X * .32f, D.Y * .32f, 1)).Rotator())) F->Age = -.03f * (i % 4);
+		if (AMobaFx* F = Model(Name, 7, Q, Scale * FMath::FRandRange(.8f, 1.2f), Life * FMath::FRandRange(.9f, 1.1f), FRotationMatrix::MakeFromXZ(FRotator(0, FMath::FRand() * 360, 0).Vector(), FVector(D.X * .32f, D.Y * .32f, 1)).Rotator(), Mat, C)) F->Age = -.03f * (i % 4);
 	}
 }
 void AMobaGame::Orbit(AMobaUnit* U, const TCHAR* Name, int32 N, float R, float H, float Scale, float Life, float Spin, const TCHAR* Mat, FLinearColor C, float Pitch)

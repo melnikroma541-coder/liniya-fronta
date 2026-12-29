@@ -18,11 +18,11 @@ const FUnitDef& Def(EKind K)
 	static const FUnitDef D[] = {
 		//  title            asset           HP   +lvl Dmg  +lvl  int   range speed rad  h    gold xp  hit    anim  ranged
 		{TEXT("Ironward"),    TEXT("Captain"),      800, 95, 58, 4.4f, 1.25f, 95, 370, 48, 220, 0, 180, 12 / 30.f, 2.58f, false},
-		{TEXT("Briarshot"),    TEXT("Hunter"),       530, 58, 41, 3.4f, 1.30f, 460, 355, 42, 200, 0, 180, 15 / 30.f, 3.09f, true},
+		{TEXT("Briarshot"),    TEXT("Hunter"),       500, 55, 39, 3.1f, 1.30f, 460, 355, 42, 200, 0, 180, 15 / 30.f, 3.09f, true},
 		{TEXT("Tempestra"),   TEXT("Gromnitsa"),    520, 55, 46, 3.0f, 1.45f, 500, 345, 42, 206, 0, 180, 13 / 30.f, 3.17f, true},
 		{TEXT("Houndmaster"),     TEXT("Lovchiy"),      680, 78, 52, 4.0f, 1.30f, 110, 365, 44, 208, 0, 180, 10 / 30.f, 3.5f, false},
 		{TEXT("Apothecary"),     TEXT("Lekar"),        600, 66, 42, 3.0f, 1.40f, 400, 350, 46, 192, 0, 180, 13 / 30.f, 2.5f, true},
-		{TEXT("Razorhand"),     TEXT("Rubaka"),       740, 82, 56, 4.4f, 1.15f, 110, 370, 42, 210, 0, 180, 10 / 30.f, 3.5f, false},
+		{TEXT("Razorhand"),     TEXT("Rubaka"),       800, 92, 59, 4.8f, 1.12f, 110, 370, 42, 210, 0, 180, 10 / 30.f, 3.5f, false},
 		{TEXT("Mirewitch"),       TEXT("Top"),          540, 58, 45, 3.2f, 1.40f, 470, 345, 46, 212, 0, 180, 13 / 30.f, 2.5f, true},
 		{TEXT("Boulderhide"),      TEXT("Valun"),        940, 108, 60, 4.2f, 1.35f, 105, 360, 60, 235, 0, 180, 15 / 30.f, 1.82f, false},
 		{TEXT("Duskowl"),    TEXT("Nochnitsa"),    580, 64, 47, 3.5f, 1.35f, 430, 360, 42, 208, 0, 180, 10 / 30.f, 3.5f, true},
@@ -580,7 +580,7 @@ void AMobaUnit::DrawTele(float Dt)
 	AMobaGame* G = Game(); const bool bNow = ChannelT > 0 && Alive(); const FVector L = GetActorLocation(), To = TeleTo; const FLinearColor C(.25f, .6f, 1);
 	auto Beam = [&](const FVector& P, float W, float Life) { G->Effect(5, P + FVector(0, 0, 420), TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("M_Soft"), C, FVector(W, W, 8.4f), Life); };
 	if (bNow && !bWasTele) { G->Sfx(TEXT("Tele"), L); G->Sfx(TEXT("Tele"), To, .7f); TeleDraw = 0; G->Orbit(this, TEXT("Rune"), 4, 120, 60, .3f, 3, 170); }
-	if (!bNow && bWasTele && Alive() && FVector::Dist2D(L, To) < 200) { G->Sfx(TEXT("TeleDone"), To); Beam(To, 2.2f, .7f); G->Ring(To, 330, C, .8f, true); G->Burst(To + FVector(0, 0, 60), FLinearColor(.5f, .8f, 1), 34, 520, 12, .8f); G->Shake(To, .2f); G->Crown(TEXT("Crystal"), To, 120, 8, .9f, .9f); }
+	if (!bNow && bWasTele && Alive() && FVector::Dist2D(L, To) < 200) { G->Sfx(TEXT("TeleDone"), To); Beam(To, 2.2f, .7f); G->Ring(To, 330, C, .8f, true); G->Burst(To + FVector(0, 0, 60), FLinearColor(.5f, .8f, 1), 34, 520, 12, .8f); G->Shake(To, .2f); G->Crown(TEXT("Crystal"), To, 120, 8, .9f, .9f, TEXT("M_Shot"), FLinearColor(.08f, .3f, .8f)); }
 	bWasTele = bNow; Rise = FMath::FInterpTo(Rise, bNow ? 1 : 0, Dt, bNow ? 1.6f : 14);
 	if (bNow && (TeleDraw -= Dt) <= 0) { TeleDraw = .28f; for (const FVector& P : {L, To}) { G->Ring(P, 150, C, .75f, true); G->Ring(P, 95, FLinearColor(.6f, .85f, 1), .5f); Beam(P, 1.5f, .45f); G->Burst(P + FVector(0, 0, 20), FLinearColor(.45f, .75f, 1), 7, 130, 9, 1, 3.2f); } }
 	if (Rise > .01f || Body->GetRelativeLocation().Z > .1f) { const float H = Rise > .01f ? Rise : 0; Body->SetRelativeLocation(FVector(0, 0, 75 * H + 6 * H * FMath::Sin(GetWorld()->GetTimeSeconds() * 5))); Body->SetRelativeRotation(FRotator(0, -90 + (bNow ? 540 * FMath::Square(H) : 0), 0)); }
@@ -634,6 +634,11 @@ void AMobaUnit::Tick(float Dt)
 		// a tower between the camera and a hero turns see-through
 		bool bHide = false; const FVector L = GetActorLocation(); for (const AMobaUnit* H : G->Heroes) if (H && H->Alive()) { const FVector D = H->GetActorLocation() - L; bHide |= FMath::Abs(D.X) < 210 && D.Y < -30 && D.Y > -Def(Kind).Height * .75f; }
 		See = FMath::FInterpTo(See, bHide ? .3f : 1.01f, Dt, 9); for (UMaterialInstanceDynamic* M : Mats) if (M) M->SetScalarParameterValue("Fade", See);
+	}
+	if (Kind == EKind::Fountain && FApp::CanEverRender())
+	{
+		const FVector P = GetActorLocation(); if (!Jewel.IsValid()) { Jewel = G->Model(TEXT("Crystal"), 3, P + FVector(0, 0, 370), 1.5f, 1e9f, FRotator::ZeroRotator, TEXT("M_Shot"), Team == ETeam::Blue ? FLinearColor(.03f, .38f, .36f) : FLinearColor(.5f, .16f, .02f)); if (Jewel.IsValid()) Jewel->Spin = 40; }
+		if ((TeleDraw -= Dt) <= 0) { TeleDraw = .3f; const FLinearColor C = Team == ETeam::Blue ? FLinearColor(.15f, .9f, .85f) : FLinearColor(1, .6f, .15f); G->Burst(P + FVector(0, 0, 330), C, 6, 190, 11, 1.1f, 1.5f); G->Ring(P, 650, C, 1.4f); }
 	}
 	if (IsBuilding()) { if (AMobaUnit* T = bHost ? Target.Get() : nullptr; T && T->Alive() && AttackCD <= 0)
 	{

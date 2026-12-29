@@ -170,7 +170,7 @@ private:
 	void SetupLook();
 	void ThinkCreep();
 	void ThinkTower(); void ThinkFountain(); void ThinkCaravan(); void DrawTele(float Dt); void Strike(AMobaUnit* U, float& X, bool bCrit);
-	float Rise = 0, TeleDraw = 0, AuraBeat = 0, SweepT = 0; bool bWasTele = false; int32 Blows = 0;
+	TWeakObjectPtr<class AMobaFx> Jewel; float Rise = 0, TeleDraw = 0, AuraBeat = 0, SweepT = 0; bool bWasTele = false; int32 Blows = 0;
 	void ThinkMonster();
 	void ThinkBot(float Dt);
 	void StartAttack(AMobaUnit* U);

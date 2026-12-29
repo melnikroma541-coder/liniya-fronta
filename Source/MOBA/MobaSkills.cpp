@@ -59,7 +59,7 @@ void AMobaUnit::Skill(int32 S, int32 Hit, float P, bool M)
 			else if (S == 1)
 			{
 				W->Sfx(TEXT("Gromnitsa_1"), Aim); const FVector Side = F.RotateAngleAxis(90, FVector::UpVector) * 270;
-				for (int32 i = 0; i < (M ? 2 : 1); ++i) { const FVector Q = FMobaMap::Ground(FVector2D(Aim + Side * i)); W->Ring(Q, A.Radius, Volt, .9f + .4f * i, true); Later(.9f + .4f * i, [Q, P, R = A.Radius](AMobaUnit* U) { AMobaGame* G = U->Game(); G->Zap(Q, 2.6f); G->Sfx(TEXT("Gromnitsa_1b"), Q); G->Shake(Q, .5f); G->Ring(Q, R, Volt, .5f, true); G->Crown(TEXT("Crystal"), Q, R * .55f, 7, .8f, 1.3f); U->Area(Q, R, 120 * P, 1); }); }
+				for (int32 i = 0; i < (M ? 2 : 1); ++i) { const FVector Q = FMobaMap::Ground(FVector2D(Aim + Side * i)); W->Ring(Q, A.Radius, Volt, .9f + .4f * i, true); Later(.9f + .4f * i, [Q, P, R = A.Radius](AMobaUnit* U) { AMobaGame* G = U->Game(); G->Zap(Q, 2.6f); G->Sfx(TEXT("Gromnitsa_1b"), Q); G->Shake(Q, .5f); G->Ring(Q, R, Volt, .5f, true); G->Crown(TEXT("Crystal"), Q, R * .55f, 7, .8f, 1.3f, TEXT("M_Shot"), FLinearColor(.08f, .3f, .8f)); U->Area(Q, R, 120 * P, 1); }); }
 			}
 			else if (S == 2) { W->Zap(L, 1.6f); W->Zap(Aim, 1.6f); W->Burst(L + Up, Volt, 30, 420, 11, .5f); W->Ring(L, 140, Volt, .4f, true); W->Sfx(TEXT("Gromnitsa_2"), L); if (M) Area(L, 230, 90 * P); if (bHost) { SetActorLocation(FMobaMap::Ground(FMobaMap::Snap(FVector2D(Aim)))); Dest = GetActorLocation(); } W->Burst(Aim + Up, Volt, 24, 380, 10, .5f); }
 			else { W->Sfx(TEXT("Gromnitsa_3"), L); W->Shake(L, .3f); W->Ring(L, A.Radius, Volt, .8f, true); AMobaThing::Put(this, EThing::Storm, L, A.Radius, 5, P, M); }

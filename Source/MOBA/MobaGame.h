@@ -91,7 +91,7 @@ public:
 	void Slash(AMobaUnit* U, float Radius, FLinearColor C, float Arc, float Spin = 0, float Life = .22f);
 	/** a real model as an effect: /Game/Models/Fx/SM_<Name>; Mat null keeps its own look, "M_Soft" turns it into a ghost of colour C */
 	class AMobaFx* Model(const TCHAR* Name, int32 Mode, const FVector& P, float Scale, float Life, FRotator R = FRotator::ZeroRotator, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White);
-	void Crown(const TCHAR* Name, const FVector& P, float R, int32 N, float Scale, float Life);                                                   // a ring of models bursting out of the ground, leaning outwards
+	void Crown(const TCHAR* Name, const FVector& P, float R, int32 N, float Scale, float Life, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White);                                                   // a ring of models bursting out of the ground, leaning outwards
 	void Orbit(AMobaUnit* U, const TCHAR* Name, int32 N, float R, float H, float Scale, float Life, float Spin, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White, float Pitch = 0);
 	void Above(AMobaUnit* U, const TCHAR* Name, float H, float Scale, float Life, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White);   // hovers over a unit
 	void Push(const TCHAR* Name, const FVector& P, const FVector& Dir, float Range, float Scale, float Life, const TCHAR* Mat = nullptr, FLinearColor C = FLinearColor::White);

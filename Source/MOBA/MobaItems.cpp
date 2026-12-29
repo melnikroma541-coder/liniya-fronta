@@ -181,7 +181,7 @@ void AMobaUnit::ShowItem(int32 I, const FVector& P)
 		case Greed: G->Sfx(TEXT("Greed"), P); G->Burst(P + Up, FLinearColor(1, .7f, .08f), 34, 420, 12, .9f, 1.6f); break;
 		case Shroud: G->Sfx(TEXT("Lekar_0"), P); G->Ring(P, 130, FLinearColor(1, .95f, .8f), .7f, true); G->Burst(P + Up, FLinearColor(1, .95f, .8f), 18, 200, 10, .8f, 1.5f); break;
 		case Cross: G->Sfx(TEXT("Lekar_3"), L, .6f); G->Ring(L, 800, FLinearColor(.2f, 1, .35f), .9f, true); break;
-		case Cradle: G->Sfx(TEXT("Amber"), P); G->Crown(TEXT("Crystal"), P, 70, 6, 1.5f, 2.5f); G->Ring(P, 140, Honey, 2.4f, true); break;
+		case Cradle: G->Sfx(TEXT("Amber"), P); G->Crown(TEXT("Crystal"), P, 70, 6, 1.5f, 2.5f, TEXT("M_Shot"), FLinearColor(.75f, .3f, .03f)); G->Ring(P, 140, Honey, 2.4f, true); break;
 		case WindStaff: G->Sfx(TEXT("Top_2"), P); G->Burst(P + Up, Leaf, 22, 420, 10, .5f); break;
 		case Fang: G->Sfx(TEXT("Blink"), P); G->Burst(P + Up, Void, 28, 420, 11, .5f); G->Ring(P, 130, Void, .4f, true); break;
 		case MistCloak: G->Sfx(TEXT("Smoke"), L, .6f); G->Burst(L + Up, Fog, 24, 240, 17, .8f, .6f, true); break;
